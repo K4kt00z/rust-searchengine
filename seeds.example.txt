@@ -1,0 +1,10 @@
+# One site per line; scheme is optional (https:// is assumed).
+wordpress.org
+drupal.org
+ghost.org
+vuejs.org
+svelte.dev
+nextjs.org
+astro.build
+gohugo.io
+shopify.com

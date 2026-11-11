@@ -1,0 +1,3860 @@
+{
+  "$comment": "Technology fingerprints for techscan. See src/fingerprints.rs for the format.",
+  "technologies": {
+    "Acquia Cloud": {
+      "cats": [
+        "Hosting"
+      ],
+      "website": "https://www.acquia.com",
+      "headers": {
+        "x-ah-environment": ""
+      },
+      "implies": [
+        "Drupal"
+      ]
+    },
+    "AddThis": {
+      "cats": [
+        "Widgets"
+      ],
+      "website": "https://www.addthis.com",
+      "scripts": [
+        "addthis\\.com/js/"
+      ]
+    },
+    "Adobe Analytics": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://business.adobe.com/products/analytics/adobe-analytics.html",
+      "scripts": [
+        "/s_code\\.js",
+        "omtrdc\\.net",
+        "assets\\.adobedtm\\.com"
+      ],
+      "inlineJs": [
+        "s_account\\s*="
+      ]
+    },
+    "Adobe Experience Manager": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://business.adobe.com/products/experience-manager/adobe-experience-manager.html",
+      "html": [
+        "<div class=\\\"[^\\\"]*parbase",
+        "/etc\\.clientlibs/",
+        "/content/dam/[^\\\"']+"
+      ],
+      "scripts": [
+        "/etc\\.clientlibs/"
+      ],
+      "implies": [
+        "Java"
+      ]
+    },
+    "Adobe Fonts": {
+      "cats": [
+        "Font scripts"
+      ],
+      "website": "https://fonts.adobe.com",
+      "html": [
+        "<link[^>]+use\\.typekit\\.net"
+      ],
+      "scripts": [
+        "use\\.typekit\\.(?:net|com)"
+      ]
+    },
+    "Adyen": {
+      "cats": [
+        "Payment processors"
+      ],
+      "website": "https://www.adyen.com",
+      "scripts": [
+        "checkoutshopper-live\\.adyen\\.com",
+        "/adyen\\.encrypt"
+      ]
+    },
+    "Akamai": {
+      "cats": [
+        "CDN"
+      ],
+      "website": "https://www.akamai.com",
+      "headers": {
+        "x-akamai-transformed": "",
+        "x-akamai-request-id": "",
+        "server": "^AkamaiGHost",
+        "akamai-grn": ""
+      }
+    },
+    "Algolia": {
+      "cats": [
+        "Search engines"
+      ],
+      "website": "https://www.algolia.com",
+      "scripts": [
+        "algoliasearch(?:\\.umd)?(?:\\.min)?\\.js",
+        "/algoliasearch@([\\d.]+)/\\;version:\\1",
+        "/instantsearch\\.js"
+      ],
+      "html": [
+        "algolia-search",
+        "\\.algolia\\.net"
+      ]
+    },
+    "Alpine.js": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://alpinejs.dev",
+      "scripts": [
+        "/alpinejs@([\\d.]+)/\\;version:\\1",
+        "alpine(?:js)?(?:\\.min)?\\.js"
+      ],
+      "html": [
+        "<[^>]+\\sx-data(?:=|\\s|>)"
+      ]
+    },
+    "Amazon CloudFront": {
+      "cats": [
+        "CDN"
+      ],
+      "website": "https://aws.amazon.com/cloudfront/",
+      "headers": {
+        "via": "\\(CloudFront\\)$",
+        "x-amz-cf-id": "",
+        "x-amz-cf-pop": ""
+      },
+      "implies": [
+        "Amazon Web Services"
+      ]
+    },
+    "Amazon S3": {
+      "cats": [
+        "CDN"
+      ],
+      "website": "https://aws.amazon.com/s3/",
+      "headers": {
+        "server": "^AmazonS3$"
+      },
+      "implies": [
+        "Amazon Web Services"
+      ]
+    },
+    "Amazon Web Services": {
+      "cats": [
+        "PaaS"
+      ],
+      "website": "https://aws.amazon.com",
+      "headers": {
+        "x-amz-request-id": "",
+        "x-amz-id-2": ""
+      },
+      "cookies": {
+        "AWSALB": "",
+        "AWSALBCORS": ""
+      }
+    },
+    "AMP": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://amp.dev",
+      "html": [
+        "<html[^>]* (?:amp|⚡)[^-]",
+        "<link rel=\\\"amphtml\\\"\\;confidence:0"
+      ],
+      "scripts": [
+        "cdn\\.ampproject\\.org/v0\\.js"
+      ]
+    },
+    "Amplitude": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://amplitude.com",
+      "scripts": [
+        "cdn\\.amplitude\\.com"
+      ],
+      "inlineJs": [
+        "amplitude\\.getInstance\\(\\)\\.init|cdn\\.amplitude\\.com"
+      ]
+    },
+    "Angular": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://angular.dev",
+      "html": [
+        "<[^>]+\\sng-version=\\\"([\\d.]+)\\\"\\;version:\\1",
+        "<[^>]+\\s_nghost-",
+        "<app-root"
+      ],
+      "scripts": [
+        "/main\\.[0-9a-f]{16,20}\\.js\\;confidence:10",
+        "/polyfills\\.[0-9a-f]{16,20}\\.js\\;confidence:25"
+      ],
+      "implies": [
+        "TypeScript"
+      ]
+    },
+    "AngularJS": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://angularjs.org",
+      "scripts": [
+        "angular(?:\\.min)?\\.js",
+        "/angularjs/([\\d.]+)/\\;version:\\1",
+        "/angular\\.js/([\\d.]+)/\\;version:\\1"
+      ],
+      "html": [
+        "<[^>]+\\sng-app(?:=|\\s|>)",
+        "<[^>]+\\sng-controller="
+      ]
+    },
+    "Ant Design": {
+      "cats": [
+        "UI frameworks"
+      ],
+      "website": "https://ant.design",
+      "html": [
+        "<[^>]+class=\\\"[^\\\"]*\\bant-(?:btn|layout|menu|row|col)\\b"
+      ]
+    },
+    "Apache HTTP Server": {
+      "cats": [
+        "Web servers"
+      ],
+      "website": "https://httpd.apache.org",
+      "headers": {
+        "server": "(?:Apache(?:$|/([\\d.]+)|[^/-])|(?:^|\\b)HTTPD)\\;version:\\1"
+      }
+    },
+    "Apache Tomcat": {
+      "cats": [
+        "Web servers"
+      ],
+      "website": "https://tomcat.apache.org",
+      "headers": {
+        "server": "^Apache-Coyote(?:/([\\d.]+))?\\;version:\\1",
+        "x-powered-by": "\\bTomcat\\b(?:-([\\d.]+))?\\;version:\\1"
+      },
+      "implies": [
+        "Java"
+      ]
+    },
+    "Apollo": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://www.apollographql.com",
+      "inlineJs": [
+        "__APOLLO_STATE__",
+        "__APOLLO_CLIENT__"
+      ],
+      "implies": [
+        "GraphQL"
+      ]
+    },
+    "Astro": {
+      "cats": [
+        "Static site generators",
+        "JavaScript frameworks"
+      ],
+      "website": "https://astro.build",
+      "meta": {
+        "generator": "^Astro v?([\\d.]+)\\;version:\\1"
+      },
+      "html": [
+        "<astro-island",
+        "astro-cid-",
+        "/_astro/"
+      ]
+    },
+    "Axios": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://axios-http.com",
+      "scripts": [
+        "/axios(?:@([\\d.]+))?/(?:dist/)?axios(?:\\.min)?\\.js\\;version:\\1"
+      ]
+    },
+    "Azure": {
+      "cats": [
+        "PaaS"
+      ],
+      "website": "https://azure.microsoft.com",
+      "headers": {
+        "x-ms-request-id": "",
+        "x-azure-ref": "",
+        "x-ms-ref": ""
+      },
+      "cookies": {
+        "ARRAffinity": "",
+        "TiPMix": ""
+      }
+    },
+    "Azure CDN": {
+      "cats": [
+        "CDN"
+      ],
+      "website": "https://azure.microsoft.com/services/cdn/",
+      "headers": {
+        "server": "^(?:ECAcc|ECS|ECD)"
+      },
+      "implies": [
+        "Azure"
+      ]
+    },
+    "Backbone.js": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://backbonejs.org",
+      "scripts": [
+        "backbone(?:-min|\\.min)?\\.js",
+        "/backbone(?:\\.js)?/([\\d.]+)/\\;version:\\1"
+      ],
+      "implies": [
+        "Underscore.js"
+      ]
+    },
+    "Beaver Builder": {
+      "cats": [
+        "Page builders"
+      ],
+      "website": "https://www.wpbeaverbuilder.com",
+      "html": [
+        "<div[^>]+class=\\\"[^\\\"]*fl-builder"
+      ],
+      "scripts": [
+        "/bb-plugin/"
+      ],
+      "implies": [
+        "WordPress"
+      ]
+    },
+    "Big Cartel": {
+      "cats": [
+        "Ecommerce"
+      ],
+      "website": "https://www.bigcartel.com",
+      "scripts": [
+        "assets\\.bigcartel\\.com"
+      ],
+      "meta": {
+        "generator": "^Big Cartel"
+      }
+    },
+    "BigCommerce": {
+      "cats": [
+        "Ecommerce"
+      ],
+      "website": "https://www.bigcommerce.com",
+      "scripts": [
+        "cdn\\d+\\.bigcommerce\\.com/"
+      ],
+      "html": [
+        "<link[^>]+cdn\\d+\\.bigcommerce\\.com/"
+      ],
+      "cookies": {
+        "SHOP_SESSION_TOKEN": "\\;confidence:50"
+      }
+    },
+    "Bitrix": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://www.1c-bitrix.ru",
+      "headers": {
+        "x-powered-cms": "Bitrix Site Manager"
+      },
+      "cookies": {
+        "BITRIX_SM_GUEST_ID": ""
+      },
+      "scripts": [
+        "/bitrix/(?:js|templates)/"
+      ],
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Blazor": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://dotnet.microsoft.com/apps/aspnet/web-apps/blazor",
+      "scripts": [
+        "_framework/blazor\\.(?:server|webassembly|web)\\.js"
+      ],
+      "implies": [
+        "Microsoft ASP.NET"
+      ]
+    },
+    "Blogger": {
+      "cats": [
+        "Blogs"
+      ],
+      "website": "https://www.blogger.com",
+      "meta": {
+        "generator": "^Blogger$"
+      },
+      "html": [
+        "\\.blogspot\\.com/",
+        "www\\.blogger\\.com/static/"
+      ],
+      "implies": [
+        "Python"
+      ]
+    },
+    "Bootstrap": {
+      "cats": [
+        "UI frameworks"
+      ],
+      "website": "https://getbootstrap.com",
+      "scripts": [
+        "bootstrap(?:\\.bundle)?(?:\\.min)?\\.js",
+        "/bootstrap@([\\d.]+)/\\;version:\\1",
+        "/bootstrap/([\\d.]+)/js/\\;version:\\1"
+      ],
+      "html": [
+        "<link[^>]+bootstrap(?:\\.min)?\\.css",
+        "/bootstrap@([\\d.]+)/dist/css/\\;version:\\1",
+        "/bootstrap/([\\d.]+)/css/\\;version:\\1"
+      ]
+    },
+    "Bugsnag": {
+      "cats": [
+        "Issue trackers"
+      ],
+      "website": "https://www.bugsnag.com",
+      "scripts": [
+        "d2wy8f7a9ursnm\\.cloudfront\\.net/(?:v([\\d.]+)/)?bugsnag\\;version:\\1"
+      ]
+    },
+    "Bulma": {
+      "cats": [
+        "UI frameworks"
+      ],
+      "website": "https://bulma.io",
+      "html": [
+        "<link[^>]+bulma(?:\\.min)?\\.css",
+        "/bulma@([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "Bunny": {
+      "cats": [
+        "CDN"
+      ],
+      "website": "https://bunny.net",
+      "headers": {
+        "server": "^BunnyCDN",
+        "cdn-pullzone": ""
+      }
+    },
+    "Caddy": {
+      "cats": [
+        "Web servers"
+      ],
+      "website": "https://caddyserver.com",
+      "headers": {
+        "server": "^Caddy$"
+      },
+      "implies": [
+        "Go"
+      ]
+    },
+    "CakePHP": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://cakephp.org",
+      "cookies": {
+        "cakephp": ""
+      },
+      "meta": {
+        "application-name": "CakePHP"
+      },
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Calendly": {
+      "cats": [
+        "Widgets"
+      ],
+      "website": "https://calendly.com",
+      "scripts": [
+        "assets\\.calendly\\.com/assets/external/widget\\.js"
+      ]
+    },
+    "cdnjs": {
+      "cats": [
+        "CDN"
+      ],
+      "website": "https://cdnjs.com",
+      "scripts": [
+        "cdnjs\\.cloudflare\\.com"
+      ]
+    },
+    "CentOS": {
+      "cats": [
+        "Operating systems"
+      ],
+      "website": "https://www.centos.org",
+      "headers": {
+        "server": "CentOS"
+      }
+    },
+    "Chakra UI": {
+      "cats": [
+        "UI frameworks"
+      ],
+      "website": "https://chakra-ui.com",
+      "html": [
+        "<[^>]+class=\\\"[^\\\"]*\\bchakra-[a-z]"
+      ],
+      "implies": [
+        "React"
+      ]
+    },
+    "Chart.js": {
+      "cats": [
+        "JavaScript graphics"
+      ],
+      "website": "https://www.chartjs.org",
+      "scripts": [
+        "chart(?:\\.umd)?(?:\\.bundle)?(?:\\.min)?\\.js",
+        "/chart\\.js@([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "Cloudflare": {
+      "cats": [
+        "CDN",
+        "Security"
+      ],
+      "website": "https://www.cloudflare.com",
+      "headers": {
+        "server": "^cloudflare$",
+        "cf-ray": "",
+        "cf-cache-status": ""
+      },
+      "cookies": {
+        "__cfduid": "",
+        "__cf_bm": "",
+        "cf_clearance": ""
+      },
+      "scripts": [
+        "cdnjs\\.cloudflare\\.com\\;confidence:0",
+        "/cdn-cgi/"
+      ]
+    },
+    "Cloudflare Turnstile": {
+      "cats": [
+        "Security"
+      ],
+      "website": "https://www.cloudflare.com/products/turnstile/",
+      "scripts": [
+        "challenges\\.cloudflare\\.com/turnstile/"
+      ],
+      "implies": [
+        "Cloudflare"
+      ]
+    },
+    "Cloudflare Web Analytics": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://www.cloudflare.com/web-analytics/",
+      "scripts": [
+        "static\\.cloudflareinsights\\.com/beacon"
+      ]
+    },
+    "CodeIgniter": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://codeigniter.com",
+      "cookies": {
+        "ci_session": "",
+        "ci_csrf_token": ""
+      },
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Concrete CMS": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://www.concretecms.com",
+      "meta": {
+        "generator": "^concrete(?:5|\\s*CMS)(?: - ([\\d.]+))?\\;version:\\1"
+      },
+      "inlineJs": [
+        "CCM_(?:DISPATCHER_FILENAME|APPLICATION_URL)"
+      ],
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Confluence": {
+      "cats": [
+        "Wikis"
+      ],
+      "website": "https://www.atlassian.com/software/confluence",
+      "meta": {
+        "confluence-request-time": ""
+      },
+      "headers": {
+        "x-confluence-request-time": ""
+      },
+      "implies": [
+        "Java"
+      ]
+    },
+    "Contact Form 7": {
+      "cats": [
+        "WordPress plugins"
+      ],
+      "website": "https://contactform7.com",
+      "scripts": [
+        "/contact-form-7/"
+      ],
+      "html": [
+        "class=\\\"wpcf7"
+      ],
+      "implies": [
+        "WordPress"
+      ]
+    },
+    "Contentful": {
+      "cats": [
+        "CMS",
+        "Headless CMS"
+      ],
+      "website": "https://www.contentful.com",
+      "html": [
+        "images\\.ctfassets\\.net",
+        "videos\\.ctfassets\\.net"
+      ]
+    },
+    "Cookiebot": {
+      "cats": [
+        "Cookie compliance"
+      ],
+      "website": "https://www.cookiebot.com",
+      "scripts": [
+        "consent\\.cookiebot\\.com"
+      ]
+    },
+    "CookieYes": {
+      "cats": [
+        "Cookie compliance"
+      ],
+      "website": "https://www.cookieyes.com",
+      "scripts": [
+        "cdn-cookieyes\\.com"
+      ]
+    },
+    "core-js": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://github.com/zloirock/core-js",
+      "scripts": [
+        "/core-js(?:-bundle)?@([\\d.]+)/\\;version:\\1"
+      ],
+      "inlineJs": [
+        "__core-js_shared__"
+      ]
+    },
+    "Cowboy": {
+      "cats": [
+        "Web servers"
+      ],
+      "website": "https://github.com/ninenines/cowboy",
+      "headers": {
+        "server": "^Cowboy$"
+      },
+      "implies": [
+        "Erlang"
+      ]
+    },
+    "Craft CMS": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://craftcms.com",
+      "headers": {
+        "x-powered-by": "\\bCraft CMS\\b"
+      },
+      "cookies": {
+        "CraftSessionId": ""
+      },
+      "implies": [
+        "PHP",
+        "Yii"
+      ]
+    },
+    "Crisp": {
+      "cats": [
+        "Live chat"
+      ],
+      "website": "https://crisp.chat",
+      "scripts": [
+        "client\\.crisp\\.chat"
+      ],
+      "inlineJs": [
+        "CRISP_WEBSITE_ID"
+      ]
+    },
+    "D3": {
+      "cats": [
+        "JavaScript graphics"
+      ],
+      "website": "https://d3js.org",
+      "scripts": [
+        "/d3(?:\\.v\\d)?(?:\\.min)?\\.js",
+        "/d3@([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "Datadog RUM": {
+      "cats": [
+        "Monitoring"
+      ],
+      "website": "https://www.datadoghq.com/product/real-user-monitoring/",
+      "scripts": [
+        "www\\.datadoghq-browser-agent\\.com"
+      ],
+      "inlineJs": [
+        "DD_RUM\\.init"
+      ]
+    },
+    "DatoCMS": {
+      "cats": [
+        "Headless CMS"
+      ],
+      "website": "https://www.datocms.com",
+      "html": [
+        "www\\.datocms-assets\\.com/"
+      ]
+    },
+    "Debian": {
+      "cats": [
+        "Operating systems"
+      ],
+      "website": "https://www.debian.org",
+      "headers": {
+        "server": "Debian",
+        "x-powered-by": "(?:Debian|dotdeb|(?:Sarge|Etch|Lenny|Squeeze|Wheezy|Jessie|Stretch|Buster|Bullseye|Bookworm))"
+      }
+    },
+    "DigitalOcean Spaces": {
+      "cats": [
+        "CDN"
+      ],
+      "website": "https://www.digitalocean.com/products/spaces",
+      "html": [
+        "\\.digitaloceanspaces\\.com/"
+      ]
+    },
+    "Discourse": {
+      "cats": [
+        "Message boards"
+      ],
+      "website": "https://www.discourse.org",
+      "meta": {
+        "generator": "^Discourse(?: ?([\\d.]+\\w*))?\\;version:\\1"
+      },
+      "inlineJs": [
+        "Discourse\\.(?:SiteSettings|BaseUri)"
+      ],
+      "implies": [
+        "Ruby on Rails",
+        "Ember.js"
+      ]
+    },
+    "Disqus": {
+      "cats": [
+        "Comment systems"
+      ],
+      "website": "https://disqus.com",
+      "scripts": [
+        "\\.disqus\\.com/(?:embed|count)\\.js"
+      ],
+      "html": [
+        "<div[^>]+id=\\\"disqus_thread\\\""
+      ],
+      "inlineJs": [
+        "disqus_config|\\.disqus\\.com/embed\\.js"
+      ]
+    },
+    "Divi": {
+      "cats": [
+        "Page builders"
+      ],
+      "website": "https://www.elegantthemes.com/gallery/divi/",
+      "meta": {
+        "generator": "^Divi v\\.([\\d.]+)\\;version:\\1"
+      },
+      "html": [
+        "<div[^>]+id=\\\"et-boc\\\"",
+        "/themes/Divi/"
+      ],
+      "scripts": [
+        "/Divi/js/"
+      ],
+      "implies": [
+        "WordPress"
+      ]
+    },
+    "Django": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://www.djangoproject.com",
+      "cookies": {
+        "django_language": "",
+        "csrftoken": "\\;confidence:50"
+      },
+      "html": [
+        "<input type=['\\\"]hidden['\\\"] name=['\\\"]csrfmiddlewaretoken['\\\"]"
+      ],
+      "implies": [
+        "Python"
+      ]
+    },
+    "DNN": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://www.dnnsoftware.com",
+      "meta": {
+        "generator": "^DotNetNuke"
+      },
+      "cookies": {
+        "dnn_IsMobile": "",
+        ".DOTNETNUKE": ""
+      },
+      "html": [
+        "<!-- DNN Platform"
+      ],
+      "inlineJs": [
+        "\\bdnn\\.(?:apiversion|getVar)"
+      ],
+      "implies": [
+        "Microsoft ASP.NET"
+      ]
+    },
+    "DocSearch": {
+      "cats": [
+        "Search engines"
+      ],
+      "website": "https://docsearch.algolia.com",
+      "scripts": [
+        "@docsearch/js(?:@([\\d.]+))?\\;version:\\1"
+      ],
+      "html": [
+        "class=\\\"DocSearch"
+      ],
+      "implies": [
+        "Algolia"
+      ]
+    },
+    "Docusaurus": {
+      "cats": [
+        "Documentation"
+      ],
+      "website": "https://docusaurus.io",
+      "meta": {
+        "generator": "^Docusaurus(?: v([\\d.]+))?\\;version:\\1"
+      },
+      "html": [
+        "<div id=\\\"__docusaurus\\\""
+      ],
+      "implies": [
+        "React"
+      ]
+    },
+    "DoubleClick": {
+      "cats": [
+        "Advertising"
+      ],
+      "website": "https://marketingplatform.google.com",
+      "scripts": [
+        "securepubads\\.g\\.doubleclick\\.net",
+        "googletagservices\\.com/tag/js/gpt\\.js"
+      ]
+    },
+    "Drift": {
+      "cats": [
+        "Live chat"
+      ],
+      "website": "https://www.drift.com",
+      "scripts": [
+        "js\\.driftt\\.com"
+      ],
+      "inlineJs": [
+        "js\\.driftt\\.com"
+      ]
+    },
+    "Drupal": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://www.drupal.org",
+      "meta": {
+        "generator": "^Drupal(?:\\s([\\d.]+))?\\;version:\\1"
+      },
+      "headers": {
+        "x-generator": "^Drupal(?:\\s([\\d.]+))?\\;version:\\1",
+        "x-drupal-cache": "",
+        "x-drupal-dynamic-cache": ""
+      },
+      "scripts": [
+        "/(?:misc|core/misc)/drupal\\.js",
+        "drupal-settings-json"
+      ],
+      "html": [
+        "data-drupal-selector",
+        "<script[^>]+data-drupal-selector=\\\"drupal-settings-json\\\""
+      ],
+      "inlineJs": [
+        "Drupal\\.settings"
+      ],
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Duda": {
+      "cats": [
+        "Website builders"
+      ],
+      "website": "https://www.duda.co",
+      "inlineJs": [
+        "SystemID\\s*=\\s*\\\"(?:US|EU)_DIRECT_PRODUCTION\\\""
+      ],
+      "scripts": [
+        "dd-cdn\\.multiscreensite\\.com",
+        "static\\.cdn-website\\.com"
+      ]
+    },
+    "Ecwid": {
+      "cats": [
+        "Ecommerce"
+      ],
+      "website": "https://www.ecwid.com",
+      "scripts": [
+        "app\\.ecwid\\.com/script\\.js"
+      ]
+    },
+    "Elasticsearch": {
+      "cats": [
+        "Search engines"
+      ],
+      "website": "https://www.elastic.co",
+      "headers": {
+        "x-elastic-product": "^Elasticsearch$"
+      },
+      "implies": [
+        "Java"
+      ]
+    },
+    "Elementor": {
+      "cats": [
+        "Page builders"
+      ],
+      "website": "https://elementor.com",
+      "meta": {
+        "generator": "^Elementor ([\\d.]+)\\;version:\\1"
+      },
+      "html": [
+        "<div[^>]+class=\\\"[^\\\"]*elementor",
+        "/wp-content/plugins/elementor/"
+      ],
+      "scripts": [
+        "/elementor/assets/"
+      ],
+      "implies": [
+        "WordPress"
+      ]
+    },
+    "Eleventy": {
+      "cats": [
+        "Static site generators"
+      ],
+      "website": "https://www.11ty.dev",
+      "meta": {
+        "generator": "^Eleventy(?: v?([\\d.]+))?\\;version:\\1"
+      },
+      "implies": [
+        "Node.js"
+      ]
+    },
+    "Elixir": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://elixir-lang.org"
+    },
+    "Ember.js": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://emberjs.com",
+      "scripts": [
+        "ember(?:\\.min|\\.prod)?\\.js"
+      ],
+      "html": [
+        "<[^>]+id=\\\"ember\\d+\\\"",
+        "<meta name=\\\"[^\\\"]+/config/environment\\\""
+      ]
+    },
+    "Envoy": {
+      "cats": [
+        "Reverse proxies"
+      ],
+      "website": "https://www.envoyproxy.io",
+      "headers": {
+        "server": "^envoy$",
+        "x-envoy-upstream-service-time": ""
+      }
+    },
+    "Erlang": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://www.erlang.org"
+    },
+    "Express": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://expressjs.com",
+      "headers": {
+        "x-powered-by": "^Express$"
+      },
+      "implies": [
+        "Node.js"
+      ]
+    },
+    "Facebook Pixel": {
+      "cats": [
+        "Advertising",
+        "Analytics"
+      ],
+      "website": "https://www.facebook.com/business/tools/meta-pixel",
+      "inlineJs": [
+        "connect\\.facebook\\.net/[\\w_]+/fbevents\\.js",
+        "fbq\\(['\\\"]init"
+      ],
+      "scripts": [
+        "connect\\.facebook\\.net/[\\w_]+/fbevents\\.js"
+      ]
+    },
+    "FastAPI": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://fastapi.tiangolo.com",
+      "implies": [
+        "Python"
+      ]
+    },
+    "Fastly": {
+      "cats": [
+        "CDN"
+      ],
+      "website": "https://www.fastly.com",
+      "headers": {
+        "x-fastly-request-id": "",
+        "fastly-debug-digest": "",
+        "x-served-by": "cache-[a-z0-9-]+\\;confidence:50",
+        "via": "\\bvarnish\\b\\;confidence:25"
+      }
+    },
+    "Fathom": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://usefathom.com",
+      "scripts": [
+        "cdn\\.usefathom\\.com/script\\.js"
+      ]
+    },
+    "Firebase": {
+      "cats": [
+        "PaaS",
+        "Databases"
+      ],
+      "website": "https://firebase.google.com",
+      "scripts": [
+        "/__/firebase/",
+        "firebase(?:-app)?(?:-compat)?(?:\\.min)?\\.js",
+        "gstatic\\.com/firebasejs/([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "Flask": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://flask.palletsprojects.com",
+      "headers": {
+        "server": "Werkzeug/?([\\d.]+)?\\;version:\\1"
+      },
+      "implies": [
+        "Python"
+      ]
+    },
+    "Fly.io": {
+      "cats": [
+        "PaaS"
+      ],
+      "website": "https://fly.io",
+      "headers": {
+        "server": "^Fly/",
+        "fly-request-id": ""
+      }
+    },
+    "Font Awesome": {
+      "cats": [
+        "Font scripts"
+      ],
+      "website": "https://fontawesome.com",
+      "scripts": [
+        "(?:F|f)o(?:n|r)t-?(?:A|a)wesome(?:.*?)\\.js",
+        "kit\\.fontawesome\\.com/",
+        "use\\.fontawesome\\.com/"
+      ],
+      "html": [
+        "<link[^>]+(?:font-?awesome|fontawesome)(?:[\\w.-]*)\\.css",
+        "/font-awesome/([\\d.]+)/css/\\;version:\\1",
+        "use\\.fontawesome\\.com/releases/v([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "Foundation": {
+      "cats": [
+        "UI frameworks"
+      ],
+      "website": "https://get.foundation",
+      "scripts": [
+        "foundation(?:\\.min)?\\.js"
+      ],
+      "html": [
+        "<link[^>]+foundation(?:\\.min)?\\.css"
+      ]
+    },
+    "Freshchat": {
+      "cats": [
+        "Live chat"
+      ],
+      "website": "https://www.freshworks.com/live-chat-software/",
+      "scripts": [
+        "wchat\\.freshchat\\.com"
+      ]
+    },
+    "Gatsby": {
+      "cats": [
+        "Static site generators"
+      ],
+      "website": "https://www.gatsbyjs.com",
+      "meta": {
+        "generator": "^Gatsby(?: ([\\d.]+))?\\;version:\\1"
+      },
+      "html": [
+        "<div id=\\\"___gatsby\\\"",
+        "<style id=\\\"gatsby-inlined-css\\\""
+      ],
+      "inlineJs": [
+        "___loader|___emitter"
+      ],
+      "implies": [
+        "React",
+        "Webpack"
+      ]
+    },
+    "Ghost": {
+      "cats": [
+        "CMS",
+        "Blogs"
+      ],
+      "website": "https://ghost.org",
+      "meta": {
+        "generator": "^Ghost(?:\\s([\\d.]+))?\\;version:\\1"
+      },
+      "headers": {
+        "x-ghost-cache-status": ""
+      },
+      "scripts": [
+        "/ghost/assets/",
+        "ghost-(?:portal|sodo-search)"
+      ],
+      "implies": [
+        "Node.js"
+      ]
+    },
+    "Gin": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://gin-gonic.com",
+      "implies": [
+        "Go"
+      ]
+    },
+    "Giscus": {
+      "cats": [
+        "Comment systems"
+      ],
+      "website": "https://giscus.app",
+      "scripts": [
+        "giscus\\.app/client\\.js"
+      ]
+    },
+    "GitBook": {
+      "cats": [
+        "Documentation"
+      ],
+      "website": "https://www.gitbook.com",
+      "meta": {
+        "generator": "^GitBook(?: ([\\d.]+))?\\;version:\\1"
+      },
+      "html": [
+        "gitbook-root"
+      ]
+    },
+    "GitHub Pages": {
+      "cats": [
+        "PaaS"
+      ],
+      "website": "https://pages.github.com",
+      "headers": {
+        "server": "^GitHub\\.com$",
+        "x-github-request-id": ""
+      },
+      "url": [
+        "^https?://[^/]+\\.github\\.io"
+      ]
+    },
+    "GitLab Pages": {
+      "cats": [
+        "PaaS"
+      ],
+      "website": "https://docs.gitlab.com/ee/user/project/pages/",
+      "url": [
+        "^https?://[^/]+\\.gitlab\\.io"
+      ]
+    },
+    "Go": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://go.dev"
+    },
+    "Google Ads": {
+      "cats": [
+        "Advertising"
+      ],
+      "website": "https://ads.google.com",
+      "scripts": [
+        "googleadservices\\.com/pagead/conversion",
+        "googletagmanager\\.com/gtag/js\\?id=AW-"
+      ],
+      "inlineJs": [
+        "gtag\\(['\\\"]config['\\\"],\\s*['\\\"]AW-"
+      ]
+    },
+    "Google AdSense": {
+      "cats": [
+        "Advertising"
+      ],
+      "website": "https://www.google.com/adsense",
+      "scripts": [
+        "pagead2\\.googlesyndication\\.com/pagead/js/adsbygoogle\\.js"
+      ],
+      "html": [
+        "class=\\\"adsbygoogle"
+      ]
+    },
+    "Google Analytics": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://marketingplatform.google.com/about/analytics/",
+      "scripts": [
+        "google-analytics\\.com/(?:ga|urchin|analytics)\\.js",
+        "googletagmanager\\.com/gtag/js\\?id=(?:G|UA)-"
+      ],
+      "inlineJs": [
+        "gtag\\(['\\\"]config['\\\"],\\s*['\\\"](?:G|UA)-",
+        "\\bga\\(['\\\"]create['\\\"]",
+        "GoogleAnalyticsObject"
+      ]
+    },
+    "Google Cloud": {
+      "cats": [
+        "PaaS"
+      ],
+      "website": "https://cloud.google.com",
+      "headers": {
+        "via": "^1\\.1 google$",
+        "server": "^(?:Google Frontend|gws)$\\;confidence:50"
+      }
+    },
+    "Google Font API": {
+      "cats": [
+        "Font scripts"
+      ],
+      "website": "https://fonts.google.com",
+      "html": [
+        "<link[^>]+fonts\\.(?:googleapis|gstatic)\\.com"
+      ],
+      "scripts": [
+        "googleapis\\.com/.+webfont"
+      ]
+    },
+    "Google Maps": {
+      "cats": [
+        "Maps"
+      ],
+      "website": "https://developers.google.com/maps",
+      "scripts": [
+        "maps\\.googleapis\\.com/maps/api/js"
+      ],
+      "html": [
+        "<iframe[^>]+google\\.com/maps/embed"
+      ]
+    },
+    "Google Optimize": {
+      "cats": [
+        "A/B testing"
+      ],
+      "website": "https://optimize.google.com",
+      "scripts": [
+        "googleoptimize\\.com/optimize\\.js"
+      ]
+    },
+    "Google Tag Manager": {
+      "cats": [
+        "Tag managers"
+      ],
+      "website": "https://marketingplatform.google.com/about/tag-manager/",
+      "scripts": [
+        "googletagmanager\\.com/gtm\\.js"
+      ],
+      "html": [
+        "googletagmanager\\.com/ns\\.html\\?id=GTM-"
+      ],
+      "inlineJs": [
+        "googletagmanager\\.com/gtm\\.js",
+        "\\bGTM-[A-Z0-9]{4,}"
+      ]
+    },
+    "GraphQL": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://graphql.org",
+      "html": [
+        "/graphql[\\\"'?]\\;confidence:25"
+      ]
+    },
+    "Grav": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://getgrav.org",
+      "meta": {
+        "generator": "GravCMS(?:\\s([\\d.]+))?\\;version:\\1"
+      },
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Gridsome": {
+      "cats": [
+        "Static site generators"
+      ],
+      "website": "https://gridsome.org",
+      "meta": {
+        "generator": "^Gridsome v([\\d.]+)\\;version:\\1"
+      },
+      "implies": [
+        "Vue.js"
+      ]
+    },
+    "GSAP": {
+      "cats": [
+        "JavaScript libraries",
+        "Animation"
+      ],
+      "website": "https://gsap.com",
+      "scripts": [
+        "/gsap(?:@([\\d.]+))?/(?:dist/)?gsap(?:\\.min)?\\.js\\;version:\\1",
+        "TweenMax(?:\\.min)?\\.js",
+        "/gsap/([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "Gunicorn": {
+      "cats": [
+        "Web servers"
+      ],
+      "website": "https://gunicorn.org",
+      "headers": {
+        "server": "gunicorn(?:/([\\d.]+))?\\;version:\\1"
+      },
+      "implies": [
+        "Python"
+      ]
+    },
+    "Hammer.js": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://hammerjs.github.io",
+      "scripts": [
+        "hammer(?:\\.min)?\\.js"
+      ]
+    },
+    "hCaptcha": {
+      "cats": [
+        "Security"
+      ],
+      "website": "https://www.hcaptcha.com",
+      "scripts": [
+        "hcaptcha\\.com/1/api\\.js",
+        "js\\.hcaptcha\\.com"
+      ],
+      "html": [
+        "<div[^>]+class=\\\"h-captcha\\\""
+      ]
+    },
+    "Heap": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://heap.io",
+      "scripts": [
+        "cdn\\.heapanalytics\\.com"
+      ],
+      "inlineJs": [
+        "heap\\.load\\("
+      ]
+    },
+    "Heroku": {
+      "cats": [
+        "PaaS"
+      ],
+      "website": "https://www.heroku.com",
+      "headers": {
+        "via": "[\\d.-]+ vegur$"
+      }
+    },
+    "Hexo": {
+      "cats": [
+        "Static site generators",
+        "Blogs"
+      ],
+      "website": "https://hexo.io",
+      "meta": {
+        "generator": "^Hexo(?: ([\\d.]+))?\\;version:\\1"
+      },
+      "html": [
+        "Powered by <a href=\\\"https?://hexo\\.io/?\\\""
+      ],
+      "implies": [
+        "Node.js"
+      ]
+    },
+    "Highlight.js": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://highlightjs.org",
+      "scripts": [
+        "highlight(?:\\.pack)?(?:\\.min)?\\.js",
+        "/highlight\\.js/([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "Hotjar": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://www.hotjar.com",
+      "scripts": [
+        "static\\.hotjar\\.com"
+      ],
+      "inlineJs": [
+        "static\\.hotjar\\.com|hjSiteSettings|\\(h\\.hj\\s*=\\s*h\\.hj"
+      ]
+    },
+    "Hotwire Turbo": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://turbo.hotwired.dev",
+      "html": [
+        "<turbo-frame",
+        "data-turbo-track"
+      ],
+      "scripts": [
+        "turbo(?:\\.es2017-umd|\\.min)?\\.js"
+      ]
+    },
+    "HSTS": {
+      "cats": [
+        "Security"
+      ],
+      "website": "https://developer.mozilla.org/docs/Web/HTTP/Headers/Strict-Transport-Security",
+      "headers": {
+        "strict-transport-security": ""
+      }
+    },
+    "htmx": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://htmx.org",
+      "scripts": [
+        "htmx(?:\\.org)?@([\\d.]+)\\;version:\\1",
+        "htmx(?:\\.min)?\\.js"
+      ],
+      "html": [
+        "<[^>]+\\shx-(?:get|post|swap|target|boost)="
+      ]
+    },
+    "HTTP/3": {
+      "cats": [
+        "Miscellaneous"
+      ],
+      "website": "https://httpwg.org/specs/rfc9114.html",
+      "headers": {
+        "alt-svc": "\\bh3(?:-\\d+)?="
+      }
+    },
+    "HubSpot": {
+      "cats": [
+        "Marketing automation"
+      ],
+      "website": "https://www.hubspot.com",
+      "scripts": [
+        "js\\.hs-scripts\\.com/",
+        "js\\.hsforms\\.net",
+        "js\\.hs-analytics\\.net"
+      ],
+      "cookies": {
+        "hubspotutk": ""
+      }
+    },
+    "HubSpot CMS": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://www.hubspot.com/products/cms",
+      "meta": {
+        "generator": "^HubSpot"
+      },
+      "headers": {
+        "x-hs-hub-id": "",
+        "x-hs-cache-config": ""
+      },
+      "html": [
+        "<!-- Generated by HubSpot -->",
+        "hs-scripts\\.com"
+      ]
+    },
+    "Hugo": {
+      "cats": [
+        "Static site generators"
+      ],
+      "website": "https://gohugo.io",
+      "meta": {
+        "generator": "^Hugo ([\\d.]+)?\\;version:\\1"
+      },
+      "implies": [
+        "Go"
+      ]
+    },
+    "Intercom": {
+      "cats": [
+        "Live chat"
+      ],
+      "website": "https://www.intercom.com",
+      "scripts": [
+        "widget\\.intercom\\.io/widget/",
+        "js\\.intercomcdn\\.com"
+      ],
+      "inlineJs": [
+        "widget\\.intercom\\.io|window\\.intercomSettings"
+      ]
+    },
+    "Java": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://www.java.com",
+      "cookies": {
+        "JSESSIONID": ""
+      },
+      "url": [
+        "\\.jsp(?:$|\\?)"
+      ]
+    },
+    "Jekyll": {
+      "cats": [
+        "Static site generators"
+      ],
+      "website": "https://jekyllrb.com",
+      "meta": {
+        "generator": "^Jekyll v([\\d.]+)\\;version:\\1"
+      },
+      "html": [
+        "<!-- Begin Jekyll SEO tag v([\\d.]+) -->\\;version:\\1"
+      ],
+      "implies": [
+        "Ruby"
+      ]
+    },
+    "Jekyll SEO": {
+      "cats": [
+        "SEO"
+      ],
+      "website": "https://github.com/jekyll/jekyll-seo-tag",
+      "html": [
+        "<!-- Begin Jekyll SEO tag"
+      ],
+      "implies": [
+        "Jekyll"
+      ]
+    },
+    "Jetty": {
+      "cats": [
+        "Web servers"
+      ],
+      "website": "https://eclipse.dev/jetty/",
+      "headers": {
+        "server": "Jetty(?:\\(([\\d.]+))?\\;version:\\1"
+      },
+      "implies": [
+        "Java"
+      ]
+    },
+    "Jimdo": {
+      "cats": [
+        "Website builders"
+      ],
+      "website": "https://www.jimdo.com",
+      "scripts": [
+        "\\.jimstatic\\.com/",
+        "\\.jimcdn\\.com/"
+      ],
+      "headers": {
+        "x-jimdo-instance": ""
+      }
+    },
+    "Joomla": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://www.joomla.org",
+      "meta": {
+        "generator": "Joomla!(?: - Open Source Content Management)?(?: - Version ([\\d.]+))?\\;version:\\1"
+      },
+      "html": [
+        "<div[^>]+id=\\\"wrapper_r\\\"",
+        "<script[^>]+/media/system/js/",
+        "/templates/[^/]+/css/template\\.css"
+      ],
+      "inlineJs": [
+        "Joomla\\.(?:JText|optionsStorage|getOptions)"
+      ],
+      "headers": {
+        "x-content-encoded-by": "Joomla!(?: ([\\d.]+))?\\;version:\\1"
+      },
+      "implies": [
+        "PHP"
+      ]
+    },
+    "jQuery": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://jquery.com",
+      "scripts": [
+        "jquery[.-]([\\d.]+)(?:\\.min)?\\.js\\;version:\\1",
+        "/jquery/([\\d.]+)/jquery(?:\\.min)?\\.js\\;version:\\1",
+        "jquery(?:\\.min)?\\.js(?:\\?ver=([\\d.]+))?\\;version:\\1"
+      ],
+      "inlineJs": [
+        "jQuery\\(document\\)\\.ready\\;confidence:50"
+      ]
+    },
+    "jQuery Migrate": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://github.com/jquery/jquery-migrate",
+      "scripts": [
+        "jquery-migrate(?:-([\\d.]+))?(?:\\.min)?\\.js(?:\\?ver=([\\d.]+))?\\;version:\\1\\2"
+      ],
+      "implies": [
+        "jQuery"
+      ]
+    },
+    "jQuery UI": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://jqueryui.com",
+      "scripts": [
+        "jquery-ui[.-]?([\\d.]+)?(?:\\.custom)?(?:\\.min)?\\.js\\;version:\\1",
+        "/jqueryui/([\\d.]+)/\\;version:\\1"
+      ],
+      "implies": [
+        "jQuery"
+      ]
+    },
+    "jsDelivr": {
+      "cats": [
+        "CDN"
+      ],
+      "website": "https://www.jsdelivr.com",
+      "scripts": [
+        "cdn\\.jsdelivr\\.net"
+      ]
+    },
+    "Kentico": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://www.kentico.com",
+      "meta": {
+        "generator": "^Kentico CMS ([\\d.R]+)?\\;version:\\1"
+      },
+      "cookies": {
+        "CMSPreferredCulture": "",
+        "CMSCsrfCookie": ""
+      },
+      "implies": [
+        "Microsoft ASP.NET"
+      ]
+    },
+    "Kestrel": {
+      "cats": [
+        "Web servers"
+      ],
+      "website": "https://learn.microsoft.com/aspnet/core/fundamentals/servers/kestrel",
+      "headers": {
+        "server": "^Kestrel$"
+      },
+      "implies": [
+        "Microsoft ASP.NET"
+      ]
+    },
+    "KeyCDN": {
+      "cats": [
+        "CDN"
+      ],
+      "website": "https://www.keycdn.com",
+      "headers": {
+        "server": "^keycdn-engine$"
+      }
+    },
+    "Kinsta": {
+      "cats": [
+        "Hosting"
+      ],
+      "website": "https://kinsta.com",
+      "headers": {
+        "x-kinsta-cache": ""
+      },
+      "implies": [
+        "WordPress"
+      ]
+    },
+    "Klarna Checkout": {
+      "cats": [
+        "Payment processors"
+      ],
+      "website": "https://www.klarna.com",
+      "scripts": [
+        "\\.klarnacdn\\.net",
+        "x\\.klarnacdn\\.net"
+      ]
+    },
+    "Klaviyo": {
+      "cats": [
+        "Marketing automation"
+      ],
+      "website": "https://www.klaviyo.com",
+      "scripts": [
+        "static\\.klaviyo\\.com/onsite/js/",
+        "klaviyo\\.com/media/js/"
+      ]
+    },
+    "Knockout.js": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://knockoutjs.com",
+      "scripts": [
+        "knockout(?:-|\\.)?(?:[\\d.]+)?(?:\\.min)?\\.js"
+      ],
+      "html": [
+        "<[^>]+\\sdata-bind=\\\"[^\\\"]*(?:text|visible|foreach):\\;confidence:50"
+      ]
+    },
+    "Koa": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://koajs.com",
+      "headers": {
+        "x-powered-by": "^koa$"
+      },
+      "implies": [
+        "Node.js"
+      ]
+    },
+    "Laravel": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://laravel.com",
+      "cookies": {
+        "laravel_session": "",
+        "XSRF-TOKEN": "\\;confidence:25"
+      },
+      "implies": [
+        "PHP"
+      ]
+    },
+    "LaunchDarkly": {
+      "cats": [
+        "Feature management"
+      ],
+      "website": "https://launchdarkly.com",
+      "scripts": [
+        "launchdarkly"
+      ],
+      "inlineJs": [
+        "LDClient\\.initialize"
+      ]
+    },
+    "Leaflet": {
+      "cats": [
+        "Maps"
+      ],
+      "website": "https://leafletjs.com",
+      "scripts": [
+        "leaflet(?:-src)?(?:\\.min)?\\.js",
+        "/leaflet@([\\d.]+)/\\;version:\\1"
+      ],
+      "html": [
+        "<link[^>]+leaflet(?:\\.min)?\\.css"
+      ]
+    },
+    "Lightbox": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://lokeshdhakar.com/projects/lightbox2/",
+      "scripts": [
+        "lightbox(?:-plus-jquery)?(?:\\.min)?\\.js"
+      ]
+    },
+    "LinkedIn Insight Tag": {
+      "cats": [
+        "Advertising"
+      ],
+      "website": "https://business.linkedin.com/marketing-solutions/insight-tag",
+      "inlineJs": [
+        "_linkedin_(?:partner_id|data_partner_ids)"
+      ],
+      "scripts": [
+        "snap\\.licdn\\.com/li\\.lms-analytics"
+      ]
+    },
+    "Lit": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://lit.dev",
+      "scripts": [
+        "/lit@([\\d.]+)/\\;version:\\1",
+        "/lit-element"
+      ]
+    },
+    "LiteSpeed": {
+      "cats": [
+        "Web servers"
+      ],
+      "website": "https://www.litespeedtech.com",
+      "headers": {
+        "server": "^LiteSpeed$"
+      }
+    },
+    "LiteSpeed Cache": {
+      "cats": [
+        "Caching"
+      ],
+      "website": "https://wordpress.org/plugins/litespeed-cache/",
+      "headers": {
+        "x-litespeed-cache": ""
+      },
+      "implies": [
+        "LiteSpeed"
+      ]
+    },
+    "LiveChat": {
+      "cats": [
+        "Live chat"
+      ],
+      "website": "https://www.livechat.com",
+      "scripts": [
+        "cdn\\.livechatinc\\.com"
+      ],
+      "inlineJs": [
+        "__lc\\.license"
+      ]
+    },
+    "Lodash": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://lodash.com",
+      "scripts": [
+        "lodash(?:\\.core)?(?:\\.min)?\\.js",
+        "/lodash(?:\\.js)?/([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "Lua": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://www.lua.org"
+    },
+    "Magento": {
+      "cats": [
+        "Ecommerce"
+      ],
+      "website": "https://business.adobe.com/products/magento/magento-commerce.html",
+      "cookies": {
+        "frontend": "\\;confidence:50",
+        "X-Magento-Vary": "",
+        "mage-cache-storage": ""
+      },
+      "scripts": [
+        "/(?:js/mage|static/(?:version\\d+/)?frontend)/"
+      ],
+      "html": [
+        "<script[^>]+data-requiremodule=\\\"(?:mage/|Magento_)",
+        "Mage\\.Cookies",
+        "text/x-magento-init"
+      ],
+      "inlineJs": [
+        "\\bMage\\.Cookies\\b"
+      ],
+      "implies": [
+        "PHP",
+        "MySQL"
+      ]
+    },
+    "Mailchimp": {
+      "cats": [
+        "Email"
+      ],
+      "website": "https://mailchimp.com",
+      "scripts": [
+        "chimpstatic\\.com/mcjs-connected",
+        "s3\\.amazonaws\\.com/downloads\\.mailchimp\\.com"
+      ],
+      "html": [
+        "<form[^>]+list-manage\\.com/subscribe"
+      ]
+    },
+    "Mapbox GL JS": {
+      "cats": [
+        "Maps"
+      ],
+      "website": "https://www.mapbox.com/mapbox-gljs",
+      "scripts": [
+        "api\\.mapbox\\.com/mapbox-gl-js/v([\\d.]+)/\\;version:\\1",
+        "mapbox-gl(?:\\.min)?\\.js"
+      ]
+    },
+    "Marketo": {
+      "cats": [
+        "Marketing automation"
+      ],
+      "website": "https://business.adobe.com/products/marketo/adobe-marketo.html",
+      "scripts": [
+        "munchkin\\.marketo\\.net"
+      ],
+      "inlineJs": [
+        "Munchkin\\.init\\("
+      ]
+    },
+    "Material for MkDocs": {
+      "cats": [
+        "Documentation"
+      ],
+      "website": "https://squidfunk.github.io/mkdocs-material/",
+      "meta": {
+        "generator": "mkdocs-material-([\\d.]+)\\;version:\\1"
+      },
+      "implies": [
+        "MkDocs"
+      ]
+    },
+    "Material UI": {
+      "cats": [
+        "UI frameworks"
+      ],
+      "website": "https://mui.com",
+      "html": [
+        "<[^>]+class=\\\"[^\\\"]*\\bMui[A-Z]\\w+-root",
+        "<style[^>]+data-emotion=\\\"(?:mui|css)[^\\\"]*\\\"\\;confidence:25"
+      ],
+      "implies": [
+        "React"
+      ]
+    },
+    "Materialize CSS": {
+      "cats": [
+        "UI frameworks"
+      ],
+      "website": "https://materializecss.com",
+      "scripts": [
+        "materialize(?:\\.min)?\\.js"
+      ],
+      "html": [
+        "<link[^>]+materialize(?:\\.min)?\\.css"
+      ]
+    },
+    "MathJax": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://www.mathjax.org",
+      "scripts": [
+        "mathjax(?:\\.min)?\\.js",
+        "/mathjax@([\\d.]+)/\\;version:\\1",
+        "/mathjax/([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "Matomo Analytics": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://matomo.org",
+      "scripts": [
+        "(?:piwik|matomo)\\.js"
+      ],
+      "inlineJs": [
+        "_paq\\.push\\(\\[['\\\"]trackPageView"
+      ],
+      "cookies": {
+        "_pk_id*": "",
+        "MATOMO_SESSID": ""
+      }
+    },
+    "MediaWiki": {
+      "cats": [
+        "Wikis"
+      ],
+      "website": "https://www.mediawiki.org",
+      "meta": {
+        "generator": "^MediaWiki ?([\\d.]+)?\\;version:\\1"
+      },
+      "html": [
+        "<body[^>]+class=\\\"mediawiki\\\"",
+        "/load\\.php\\?[^\\\"]*modules="
+      ],
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Medium": {
+      "cats": [
+        "Blogs"
+      ],
+      "website": "https://medium.com",
+      "scripts": [
+        "cdn-client\\.medium\\.com/"
+      ],
+      "html": [
+        "cdn-images-1\\.medium\\.com"
+      ]
+    },
+    "Microsoft ASP.NET": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://dotnet.microsoft.com/apps/aspnet",
+      "headers": {
+        "x-aspnet-version": "(.+)\\;version:\\1",
+        "x-powered-by": "^ASP\\.NET",
+        "x-aspnetmvc-version": ""
+      },
+      "cookies": {
+        "ASP.NET_SessionId": "",
+        "ASPSESSION*": "",
+        ".AspNetCore.*": ""
+      },
+      "html": [
+        "<input[^>]+name=\\\"__VIEWSTATE"
+      ],
+      "url": [
+        "\\.aspx?(?:$|\\?)"
+      ]
+    },
+    "Microsoft Clarity": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://clarity.microsoft.com",
+      "scripts": [
+        "clarity\\.ms/tag/"
+      ],
+      "inlineJs": [
+        "clarity\\.ms/tag/"
+      ]
+    },
+    "Microsoft IIS": {
+      "cats": [
+        "Web servers"
+      ],
+      "website": "https://www.iis.net",
+      "headers": {
+        "server": "^Microsoft-IIS(?:/([\\d.]+))?\\;version:\\1"
+      },
+      "implies": [
+        "Windows Server"
+      ]
+    },
+    "Mithril": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://mithril.js.org",
+      "scripts": [
+        "mithril(?:\\.min)?\\.js"
+      ]
+    },
+    "Mixpanel": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://mixpanel.com",
+      "scripts": [
+        "cdn\\.mxpnl\\.com",
+        "cdn4\\.mxpnl\\.com"
+      ],
+      "inlineJs": [
+        "mixpanel\\.init\\("
+      ]
+    },
+    "MkDocs": {
+      "cats": [
+        "Documentation"
+      ],
+      "website": "https://www.mkdocs.org",
+      "meta": {
+        "generator": "^mkdocs-([\\d.]+)\\;version:\\1"
+      },
+      "implies": [
+        "Python"
+      ]
+    },
+    "Modernizr": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://modernizr.com",
+      "scripts": [
+        "modernizr(?:[.-]([\\d.]+))?(?:\\.custom)?(?:\\.min)?\\.js\\;version:\\1"
+      ]
+    },
+    "MODX": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://modx.com",
+      "headers": {
+        "x-powered-by": "^MODX"
+      },
+      "html": [
+        "<a[^>]+>Powered by MODX</a>",
+        "/assets/components/"
+      ],
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Moment.js": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://momentjs.com",
+      "scripts": [
+        "moment(?:-with-locales)?(?:\\.min)?\\.js",
+        "/moment\\.js/([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "Moodle": {
+      "cats": [
+        "LMS"
+      ],
+      "website": "https://moodle.org",
+      "cookies": {
+        "MoodleSession": "",
+        "MOODLEID_": ""
+      },
+      "meta": {
+        "keywords": "^moodle"
+      },
+      "inlineJs": [
+        "M\\.cfg\\s*=\\s*\\{\\\"wwwroot\\\""
+      ],
+      "implies": [
+        "PHP"
+      ]
+    },
+    "MooTools": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://mootools.net",
+      "scripts": [
+        "mootools(?:-core|-more)?(?:[.-][\\d.]+)?(?:-[\\w-]+)?(?:\\.min)?\\.js"
+      ]
+    },
+    "MySQL": {
+      "cats": [
+        "Databases"
+      ],
+      "website": "https://www.mysql.com"
+    },
+    "NestJS": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://nestjs.com",
+      "headers": {
+        "x-powered-by": "^NestJS$"
+      },
+      "implies": [
+        "Node.js",
+        "TypeScript"
+      ]
+    },
+    "Netlify": {
+      "cats": [
+        "PaaS",
+        "CDN"
+      ],
+      "website": "https://www.netlify.com",
+      "headers": {
+        "server": "^Netlify",
+        "x-nf-request-id": ""
+      }
+    },
+    "New Relic": {
+      "cats": [
+        "Analytics",
+        "Monitoring"
+      ],
+      "website": "https://newrelic.com",
+      "inlineJs": [
+        "NREUM\\b",
+        "newrelic\\.com/nr-[\\d]+"
+      ],
+      "scripts": [
+        "js-agent\\.newrelic\\.com"
+      ]
+    },
+    "Next.js": {
+      "cats": [
+        "Web frameworks",
+        "JavaScript frameworks"
+      ],
+      "website": "https://nextjs.org",
+      "headers": {
+        "x-powered-by": "^Next\\.js ?([\\d.]+)?\\;version:\\1",
+        "x-nextjs-cache": "",
+        "x-nextjs-prerender": ""
+      },
+      "html": [
+        "<script[^>]+id=\\\"__NEXT_DATA__\\\"",
+        "<div id=\\\"__next\\\""
+      ],
+      "scripts": [
+        "/_next/static/"
+      ],
+      "inlineJs": [
+        "self\\.__next_f\\.push"
+      ],
+      "implies": [
+        "React",
+        "Node.js"
+      ]
+    },
+    "Nginx": {
+      "cats": [
+        "Web servers",
+        "Reverse proxies"
+      ],
+      "website": "https://nginx.org",
+      "headers": {
+        "server": "nginx(?:/([\\d.]+))?\\;version:\\1",
+        "x-fastcgi-cache": "\\;confidence:50"
+      }
+    },
+    "Node.js": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://nodejs.org"
+    },
+    "Nuxt.js": {
+      "cats": [
+        "Web frameworks",
+        "JavaScript frameworks"
+      ],
+      "website": "https://nuxt.com",
+      "html": [
+        "<div [^>]*id=\\\"__nuxt\\\"",
+        "<script[^>]+id=\\\"__NUXT_DATA__\\\""
+      ],
+      "scripts": [
+        "/_nuxt/"
+      ],
+      "inlineJs": [
+        "window\\.__NUXT__"
+      ],
+      "implies": [
+        "Vue.js",
+        "Node.js"
+      ]
+    },
+    "OneTrust": {
+      "cats": [
+        "Cookie compliance"
+      ],
+      "website": "https://www.onetrust.com",
+      "scripts": [
+        "cdn\\.cookielaw\\.org",
+        "optanon\\.blob\\.core\\.windows\\.net"
+      ],
+      "cookies": {
+        "OptanonConsent": ""
+      }
+    },
+    "Open Graph": {
+      "cats": [
+        "Miscellaneous"
+      ],
+      "website": "https://ogp.me",
+      "meta": {
+        "og:title": "",
+        "og:type": ""
+      }
+    },
+    "OpenCart": {
+      "cats": [
+        "Ecommerce"
+      ],
+      "website": "https://www.opencart.com",
+      "html": [
+        "index\\.php\\?route=(?:common|product|checkout)/"
+      ],
+      "cookies": {
+        "OCSESSID": ""
+      },
+      "implies": [
+        "PHP"
+      ]
+    },
+    "OpenResty": {
+      "cats": [
+        "Web servers"
+      ],
+      "website": "https://openresty.org",
+      "headers": {
+        "server": "openresty(?:/([\\d.]+))?\\;version:\\1"
+      },
+      "implies": [
+        "Nginx",
+        "Lua"
+      ]
+    },
+    "Optimizely": {
+      "cats": [
+        "A/B testing"
+      ],
+      "website": "https://www.optimizely.com",
+      "scripts": [
+        "cdn\\.optimizely\\.com/js/"
+      ]
+    },
+    "Osano": {
+      "cats": [
+        "Cookie compliance"
+      ],
+      "website": "https://www.osano.com",
+      "scripts": [
+        "cmp\\.osano\\.com"
+      ]
+    },
+    "Owl Carousel": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://owlcarousel2.github.io/OwlCarousel2/",
+      "scripts": [
+        "owl\\.carousel(?:\\.min)?\\.js"
+      ],
+      "implies": [
+        "jQuery"
+      ]
+    },
+    "Pantheon": {
+      "cats": [
+        "Hosting"
+      ],
+      "website": "https://pantheon.io",
+      "headers": {
+        "x-pantheon-styx-hostname": "",
+        "x-styx-req-id": ""
+      }
+    },
+    "Parcel": {
+      "cats": [
+        "Build tools"
+      ],
+      "website": "https://parceljs.org",
+      "inlineJs": [
+        "parcelRequire"
+      ]
+    },
+    "PayPal": {
+      "cats": [
+        "Payment processors"
+      ],
+      "website": "https://www.paypal.com",
+      "scripts": [
+        "paypal\\.com/sdk/js",
+        "paypalobjects\\.com/api/checkout\\.js"
+      ],
+      "html": [
+        "<input[^>]+_s-xclick",
+        "<img[^>]+paypalobjects\\.com"
+      ]
+    },
+    "Perl": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://www.perl.org",
+      "headers": {
+        "server": "\\bPerl\\b(?: ?/?v?([\\d.]+))?\\;version:\\1"
+      }
+    },
+    "Phoenix": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://www.phoenixframework.org",
+      "html": [
+        "<div[^>]+data-phx-(?:main|session|view)"
+      ],
+      "implies": [
+        "Elixir"
+      ]
+    },
+    "PHP": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://www.php.net",
+      "headers": {
+        "x-powered-by": "^PHP(?:/([\\d.]+))?\\;version:\\1",
+        "server": "PHP(?:/([\\d.]+))?\\;version:\\1"
+      },
+      "cookies": {
+        "PHPSESSID": ""
+      },
+      "url": [
+        "\\.php(?:$|\\?)"
+      ]
+    },
+    "phpBB": {
+      "cats": [
+        "Message boards"
+      ],
+      "website": "https://www.phpbb.com",
+      "cookies": {
+        "phpbb3_*": "",
+        "phpbb_*": ""
+      },
+      "html": [
+        "Powered by <a[^>]+phpbb",
+        "<div class=[\\\"']phpbb"
+      ],
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Plausible": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://plausible.io",
+      "scripts": [
+        "plausible\\.io/js/"
+      ],
+      "html": [
+        "<script[^>]+data-domain=[^>]+plausible"
+      ]
+    },
+    "Play Framework": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://www.playframework.com",
+      "cookies": {
+        "PLAY_SESSION": ""
+      },
+      "implies": [
+        "Scala"
+      ]
+    },
+    "Plone": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://plone.org",
+      "meta": {
+        "generator": "Plone"
+      },
+      "html": [
+        "plone-toolbar"
+      ],
+      "implies": [
+        "Python"
+      ]
+    },
+    "Plyr": {
+      "cats": [
+        "Video players"
+      ],
+      "website": "https://plyr.io",
+      "scripts": [
+        "plyr(?:\\.polyfilled)?(?:\\.min)?\\.js"
+      ]
+    },
+    "Polyfill.io": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://polyfill.io",
+      "scripts": [
+        "polyfill\\.io/v\\d/polyfill"
+      ]
+    },
+    "PostHog": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://posthog.com",
+      "scripts": [
+        "(?:app|us|eu)(?:-assets)?\\.i\\.posthog\\.com|posthog\\.com/static/array\\.js"
+      ],
+      "inlineJs": [
+        "posthog\\.init\\("
+      ]
+    },
+    "Preact": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://preactjs.com",
+      "scripts": [
+        "preact(?:\\.min)?\\.(?:module\\.)?js",
+        "/preact@([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "PrestaShop": {
+      "cats": [
+        "Ecommerce"
+      ],
+      "website": "https://www.prestashop.com",
+      "meta": {
+        "generator": "PrestaShop"
+      },
+      "headers": {
+        "powered-by": "^Prestashop$"
+      },
+      "inlineJs": [
+        "\\bprestashop\\s*=\\s*\\{",
+        "var prestashop\\b"
+      ],
+      "implies": [
+        "PHP",
+        "MySQL"
+      ]
+    },
+    "Prism": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://prismjs.com",
+      "scripts": [
+        "prism(?:\\.min)?\\.js",
+        "/prism/([\\d.]+)/\\;version:\\1"
+      ],
+      "html": [
+        "<link[^>]+prism(?:-[\\w-]+)?(?:\\.min)?\\.css"
+      ]
+    },
+    "Prismic": {
+      "cats": [
+        "Headless CMS"
+      ],
+      "website": "https://prismic.io",
+      "html": [
+        "images\\.prismic\\.io/",
+        "\\.cdn\\.prismic\\.io/"
+      ],
+      "scripts": [
+        "static\\.cdn\\.prismic\\.io"
+      ]
+    },
+    "ProcessWire": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://processwire.com",
+      "headers": {
+        "x-powered-by": "ProcessWire"
+      },
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Prototype": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "http://prototypejs.org",
+      "scripts": [
+        "prototype(?:\\.min)?\\.js"
+      ]
+    },
+    "PWA": {
+      "cats": [
+        "Miscellaneous"
+      ],
+      "website": "https://web.dev/progressive-web-apps/",
+      "html": [
+        "<link[^>]+rel=[\\\"']manifest[\\\"']"
+      ],
+      "inlineJs": [
+        "navigator\\.serviceWorker\\.register"
+      ]
+    },
+    "Python": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://www.python.org",
+      "headers": {
+        "server": "(?:^|\\s)Python(?:/([\\d.]+))?\\;version:\\1"
+      }
+    },
+    "Qwik": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://qwik.dev",
+      "html": [
+        "<[^>]+q:container=",
+        "q:version=\\\"([\\d.]+)\\\"\\;version:\\1"
+      ]
+    },
+    "Rank Math": {
+      "cats": [
+        "SEO"
+      ],
+      "website": "https://rankmath.com",
+      "html": [
+        "<!-- Search Engine Optimization by Rank Math"
+      ],
+      "implies": [
+        "WordPress"
+      ]
+    },
+    "React": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://react.dev",
+      "scripts": [
+        "react(?:-dom)?(?:\\.production)?(?:\\.min)?\\.js",
+        "/react@([\\d.]+)/\\;version:\\1",
+        "/react-dom@([\\d.]+)/\\;version:\\1"
+      ],
+      "html": [
+        "<[^>]+data-react(?:root|id)",
+        "<div id=\\\"root\\\"></div>\\;confidence:25"
+      ],
+      "inlineJs": [
+        "__REACT_DEVTOOLS_GLOBAL_HOOK__",
+        "React\\.createElement"
+      ]
+    },
+    "reCAPTCHA": {
+      "cats": [
+        "Security"
+      ],
+      "website": "https://www.google.com/recaptcha/",
+      "scripts": [
+        "google\\.com/recaptcha/(?:api|enterprise)\\.js",
+        "gstatic\\.com/recaptcha/"
+      ],
+      "html": [
+        "<div[^>]+class=\\\"g-recaptcha\\\""
+      ]
+    },
+    "Redux": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://redux.js.org",
+      "inlineJs": [
+        "__REDUX_STATE__|__PRELOADED_STATE__"
+      ]
+    },
+    "Remix": {
+      "cats": [
+        "Web frameworks",
+        "JavaScript frameworks"
+      ],
+      "website": "https://remix.run",
+      "inlineJs": [
+        "window\\.__remixContext",
+        "__remixManifest"
+      ],
+      "implies": [
+        "React",
+        "Node.js"
+      ]
+    },
+    "Render": {
+      "cats": [
+        "PaaS"
+      ],
+      "website": "https://render.com",
+      "headers": {
+        "x-render-origin-server": "",
+        "rndr-id": ""
+      }
+    },
+    "RequireJS": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://requirejs.org",
+      "scripts": [
+        "require(?:\\.min)?\\.js"
+      ],
+      "html": [
+        "<script[^>]+data-main="
+      ]
+    },
+    "Ruby": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://www.ruby-lang.org",
+      "headers": {
+        "server": "(?:Mongrel|WEBrick|Ruby|Puma)"
+      }
+    },
+    "Ruby on Rails": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://rubyonrails.org",
+      "headers": {
+        "x-powered-by": "(?:mod_rails|Phusion Passenger)\\;confidence:50",
+        "server": "mod_(?:rails|rack)"
+      },
+      "meta": {
+        "csrf-param": "^authenticity_token$\\;confidence:50"
+      },
+      "cookies": {
+        "_rails_session": ""
+      },
+      "scripts": [
+        "/assets/application-[a-z\\d]{32,64}\\.js\\;confidence:50"
+      ],
+      "implies": [
+        "Ruby"
+      ]
+    },
+    "Saleor": {
+      "cats": [
+        "Ecommerce"
+      ],
+      "website": "https://saleor.io",
+      "html": [
+        "saleor-api"
+      ],
+      "implies": [
+        "Python",
+        "GraphQL"
+      ]
+    },
+    "Salesforce Commerce Cloud": {
+      "cats": [
+        "Ecommerce"
+      ],
+      "website": "https://www.salesforce.com/products/commerce-cloud/overview/",
+      "cookies": {
+        "dwsid": "",
+        "dwanonymous_*": ""
+      },
+      "scripts": [
+        "/on/demandware\\.static/"
+      ],
+      "html": [
+        "/on/demandware\\.(?:static|store)/"
+      ]
+    },
+    "Sanity": {
+      "cats": [
+        "Headless CMS"
+      ],
+      "website": "https://www.sanity.io",
+      "html": [
+        "cdn\\.sanity\\.io/"
+      ]
+    },
+    "Scala": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://www.scala-lang.org",
+      "implies": [
+        "Java"
+      ]
+    },
+    "Schema.org JSON-LD": {
+      "cats": [
+        "Miscellaneous"
+      ],
+      "website": "https://schema.org",
+      "html": [
+        "<script[^>]+type=[\\\"']application/ld\\+json[\\\"']"
+      ]
+    },
+    "Segment": {
+      "cats": [
+        "Analytics",
+        "Customer data platform"
+      ],
+      "website": "https://segment.com",
+      "scripts": [
+        "cdn\\.segment\\.(?:com|io)/analytics\\.js"
+      ],
+      "inlineJs": [
+        "cdn\\.segment\\.(?:com|io)/analytics\\.js"
+      ]
+    },
+    "Semantic UI": {
+      "cats": [
+        "UI frameworks"
+      ],
+      "website": "https://semantic-ui.com",
+      "html": [
+        "<link[^>]+semantic(?:\\.min)?\\.css"
+      ],
+      "scripts": [
+        "semantic(?:\\.min)?\\.js"
+      ]
+    },
+    "Sentry": {
+      "cats": [
+        "Issue trackers"
+      ],
+      "website": "https://sentry.io",
+      "scripts": [
+        "browser\\.sentry-cdn\\.com/([\\d.]+)/\\;version:\\1",
+        "js\\.sentry-cdn\\.com/"
+      ],
+      "inlineJs": [
+        "Sentry\\.init\\(",
+        "sentry-trace"
+      ],
+      "html": [
+        "<meta name=\\\"sentry-trace\\\""
+      ]
+    },
+    "ShareThis": {
+      "cats": [
+        "Widgets"
+      ],
+      "website": "https://sharethis.com",
+      "scripts": [
+        "sharethis\\.com/(?:button|js)/"
+      ],
+      "inlineJs": [
+        "platform-api\\.sharethis\\.com"
+      ]
+    },
+    "Shopify": {
+      "cats": [
+        "Ecommerce"
+      ],
+      "website": "https://www.shopify.com",
+      "headers": {
+        "x-shopid": "",
+        "x-shopify-stage": "",
+        "powered-by": "^Shopify$"
+      },
+      "cookies": {
+        "_shopify_y": "",
+        "_shopify_s": ""
+      },
+      "scripts": [
+        "cdn\\.shopify\\.com/",
+        "sdks\\.shopifycdn\\.com"
+      ],
+      "inlineJs": [
+        "\\bShopify\\.(?:theme|shop|routes)\\b",
+        "window\\.Shopify\\s*="
+      ],
+      "html": [
+        "<link[^>]+=['\\\"]//cdn\\.shopify\\.com",
+        "cdn\\.shopify\\.com/s/files/"
+      ]
+    },
+    "Shopware": {
+      "cats": [
+        "Ecommerce"
+      ],
+      "website": "https://www.shopware.com",
+      "meta": {
+        "application-name": "^Shopware"
+      },
+      "headers": {
+        "sw-version-id": "",
+        "sw-context-token": ""
+      },
+      "html": [
+        "<title>Shopware ([\\d.]+)[^<]+</title>\\;version:\\1"
+      ],
+      "implies": [
+        "PHP",
+        "Symfony"
+      ]
+    },
+    "Silverstripe": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://www.silverstripe.org",
+      "meta": {
+        "generator": "^SilverStripe"
+      },
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Simple Analytics": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://simpleanalytics.com",
+      "scripts": [
+        "scripts\\.simpleanalyticscdn\\.com"
+      ]
+    },
+    "Sitecore": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://www.sitecore.com",
+      "cookies": {
+        "SC_ANALYTICS_GLOBAL_COOKIE": "",
+        "sxa_site": ""
+      },
+      "html": [
+        "/-/media/[^\\\"']+\\.ashx",
+        "/-/jssmedia/"
+      ],
+      "implies": [
+        "Microsoft ASP.NET"
+      ]
+    },
+    "Slick": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://kenwheeler.github.io/slick/",
+      "scripts": [
+        "slick(?:\\.min)?\\.js"
+      ],
+      "html": [
+        "<link[^>]+slick(?:-theme)?\\.css"
+      ],
+      "implies": [
+        "jQuery"
+      ]
+    },
+    "Socket.io": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://socket.io",
+      "scripts": [
+        "socket\\.io(?:\\.min)?\\.js",
+        "/socket\\.io/([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "Solid": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://www.solidjs.com",
+      "inlineJs": [
+        "_\\$HY\\s*="
+      ],
+      "html": [
+        "data-hk=\\\"\\d"
+      ]
+    },
+    "Sphinx": {
+      "cats": [
+        "Documentation"
+      ],
+      "website": "https://www.sphinx-doc.org",
+      "html": [
+        "Created using <a href=\\\"https?://(?:www\\.)?sphinx-doc\\.org/\\\">Sphinx</a> ([\\d.]+)\\;version:\\1"
+      ],
+      "scripts": [
+        "_static/doctools\\.js"
+      ],
+      "implies": [
+        "Python"
+      ]
+    },
+    "Spring": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://spring.io",
+      "headers": {
+        "x-application-context": ""
+      },
+      "implies": [
+        "Java"
+      ]
+    },
+    "Squarespace": {
+      "cats": [
+        "CMS",
+        "Website builders"
+      ],
+      "website": "https://www.squarespace.com",
+      "html": [
+        "<!-- This is Squarespace\\. -->",
+        "static1\\.squarespace\\.com"
+      ],
+      "scripts": [
+        "static\\d*\\.squarespace\\.com",
+        "assets\\.squarespace\\.com"
+      ],
+      "inlineJs": [
+        "Static\\.SQUARESPACE_CONTEXT",
+        "Squarespace\\.(?:afterBodyLoad|load)"
+      ],
+      "headers": {
+        "server": "^Squarespace"
+      }
+    },
+    "Squarespace Commerce": {
+      "cats": [
+        "Ecommerce"
+      ],
+      "website": "https://www.squarespace.com/ecommerce-website",
+      "inlineJs": [
+        "\\\"isSquarespaceCommerce\\\"\\s*:\\s*true"
+      ],
+      "implies": [
+        "Squarespace"
+      ]
+    },
+    "Stencil": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://stenciljs.com",
+      "html": [
+        "<[^>]+\\sclass=\\\"[^\\\"]*hydrated\\\"[^>]*\\ss-id=",
+        "<style[^>]+sty-id="
+      ]
+    },
+    "Stimulus": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://stimulus.hotwired.dev",
+      "html": [
+        "<[^>]+\\sdata-controller=\\\"[^\\\"]+\\\"[^>]*\\sdata-action=\\;confidence:50"
+      ]
+    },
+    "Storyblok": {
+      "cats": [
+        "Headless CMS"
+      ],
+      "website": "https://www.storyblok.com",
+      "html": [
+        "a\\.storyblok\\.com/"
+      ],
+      "scripts": [
+        "app\\.storyblok\\.com"
+      ]
+    },
+    "Strapi": {
+      "cats": [
+        "Headless CMS"
+      ],
+      "website": "https://strapi.io",
+      "headers": {
+        "x-powered-by": "^Strapi"
+      },
+      "implies": [
+        "Node.js"
+      ]
+    },
+    "Stripe": {
+      "cats": [
+        "Payment processors"
+      ],
+      "website": "https://stripe.com",
+      "scripts": [
+        "js\\.stripe\\.com"
+      ],
+      "cookies": {
+        "__stripe_mid": "",
+        "__stripe_sid": ""
+      },
+      "html": [
+        "<iframe[^>]+js\\.stripe\\.com"
+      ]
+    },
+    "Svelte": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://svelte.dev",
+      "html": [
+        "<[^>]+class=\\\"[^\\\"]*svelte-[a-z0-9]{6}"
+      ]
+    },
+    "SvelteKit": {
+      "cats": [
+        "Web frameworks",
+        "JavaScript frameworks"
+      ],
+      "website": "https://kit.svelte.dev",
+      "html": [
+        "data-sveltekit-(?:preload|reload|hydrate)",
+        "__sveltekit_"
+      ],
+      "scripts": [
+        "/_app/immutable/"
+      ],
+      "implies": [
+        "Svelte",
+        "Node.js"
+      ]
+    },
+    "Swiper": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://swiperjs.com",
+      "scripts": [
+        "swiper(?:-bundle)?(?:\\.min)?\\.js",
+        "/swiper@([\\d.]+)/\\;version:\\1"
+      ],
+      "html": [
+        "<div[^>]+class=\\\"[^\\\"]*swiper-wrapper"
+      ]
+    },
+    "Symfony": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://symfony.com",
+      "cookies": {
+        "sf_redirect": ""
+      },
+      "html": [
+        "<div[^>]+class=\\\"sf-toolbar"
+      ],
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Tailwind CSS": {
+      "cats": [
+        "UI frameworks"
+      ],
+      "website": "https://tailwindcss.com",
+      "scripts": [
+        "cdn\\.tailwindcss\\.com"
+      ],
+      "html": [
+        "<link[^>]+tailwind(?:\\.min)?\\.css",
+        "/\\*!? tailwindcss v([\\d.]+)\\;version:\\1",
+        "--tw-(?:ring|shadow|translate)-"
+      ]
+    },
+    "Tawk.to": {
+      "cats": [
+        "Live chat"
+      ],
+      "website": "https://www.tawk.to",
+      "scripts": [
+        "embed\\.tawk\\.to"
+      ],
+      "inlineJs": [
+        "embed\\.tawk\\.to"
+      ]
+    },
+    "Termly": {
+      "cats": [
+        "Cookie compliance"
+      ],
+      "website": "https://termly.io",
+      "scripts": [
+        "app\\.termly\\.io/(?:embed|resource-blocker)"
+      ]
+    },
+    "Three.js": {
+      "cats": [
+        "JavaScript graphics"
+      ],
+      "website": "https://threejs.org",
+      "scripts": [
+        "three(?:\\.module)?(?:\\.min)?\\.js",
+        "/three@([\\d.]+)/\\;version:\\1"
+      ]
+    },
+    "Tidio": {
+      "cats": [
+        "Live chat"
+      ],
+      "website": "https://www.tidio.com",
+      "scripts": [
+        "code\\.tidio\\.co"
+      ]
+    },
+    "TikTok Pixel": {
+      "cats": [
+        "Advertising"
+      ],
+      "website": "https://ads.tiktok.com",
+      "inlineJs": [
+        "analytics\\.tiktok\\.com/i18n/pixel"
+      ]
+    },
+    "Traefik": {
+      "cats": [
+        "Reverse proxies"
+      ],
+      "website": "https://traefik.io",
+      "headers": {
+        "server": "^Traefik"
+      },
+      "implies": [
+        "Go"
+      ]
+    },
+    "Tumblr": {
+      "cats": [
+        "Blogs"
+      ],
+      "website": "https://www.tumblr.com",
+      "html": [
+        "<iframe src=\\\"[^>]+tumblr\\.com",
+        "assets\\.tumblr\\.com"
+      ],
+      "headers": {
+        "x-tumblr-user": ""
+      }
+    },
+    "Turbolinks": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://github.com/turbolinks/turbolinks",
+      "html": [
+        "data-turbolinks-track"
+      ]
+    },
+    "Twitter Cards": {
+      "cats": [
+        "Miscellaneous"
+      ],
+      "website": "https://developer.x.com/en/docs/twitter-for-websites/cards",
+      "meta": {
+        "twitter:card": ""
+      }
+    },
+    "Typeform": {
+      "cats": [
+        "Widgets"
+      ],
+      "website": "https://www.typeform.com",
+      "scripts": [
+        "embed\\.typeform\\.com"
+      ]
+    },
+    "TypeScript": {
+      "cats": [
+        "Programming languages"
+      ],
+      "website": "https://www.typescriptlang.org"
+    },
+    "TYPO3": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://typo3.org",
+      "meta": {
+        "generator": "TYPO3\\s+(?:CMS\\s+)?(\\d+(?:\\.\\d+)?)?\\;version:\\1"
+      },
+      "html": [
+        "<link[^>]+typo3temp/",
+        "/typo3conf/"
+      ],
+      "scripts": [
+        "^/?typo3(?:conf|temp)/"
+      ],
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Ubuntu": {
+      "cats": [
+        "Operating systems"
+      ],
+      "website": "https://ubuntu.com",
+      "headers": {
+        "server": "Ubuntu",
+        "x-powered-by": "Ubuntu"
+      }
+    },
+    "UIkit": {
+      "cats": [
+        "UI frameworks"
+      ],
+      "website": "https://getuikit.com",
+      "scripts": [
+        "uikit(?:\\.min)?\\.js"
+      ],
+      "html": [
+        "<link[^>]+uikit(?:\\.min)?\\.css"
+      ]
+    },
+    "Umami": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://umami.is",
+      "html": [
+        "<script[^>]+data-website-id=[^>]+(?:umami|script\\.js)"
+      ]
+    },
+    "Umbraco": {
+      "cats": [
+        "CMS"
+      ],
+      "website": "https://umbraco.com",
+      "headers": {
+        "x-umbraco-version": "^(.+)$\\;version:\\1"
+      },
+      "html": [
+        "/umbraco/"
+      ],
+      "implies": [
+        "Microsoft ASP.NET"
+      ]
+    },
+    "Underscore.js": {
+      "cats": [
+        "JavaScript libraries"
+      ],
+      "website": "https://underscorejs.org",
+      "scripts": [
+        "underscore(?:-min|\\.min)?\\.js(?:\\?ver=([\\d.]+))?\\;version:\\1"
+      ]
+    },
+    "unpkg": {
+      "cats": [
+        "CDN"
+      ],
+      "website": "https://unpkg.com",
+      "scripts": [
+        "unpkg\\.com/"
+      ]
+    },
+    "utterances": {
+      "cats": [
+        "Comment systems"
+      ],
+      "website": "https://utteranc.es",
+      "scripts": [
+        "utteranc\\.es/client\\.js"
+      ]
+    },
+    "Varnish": {
+      "cats": [
+        "Caching"
+      ],
+      "website": "https://varnish-cache.org",
+      "headers": {
+        "via": "varnish(?: \\(Varnish/([\\d.]+)\\))?\\;version:\\1",
+        "x-varnish": ""
+      }
+    },
+    "vBulletin": {
+      "cats": [
+        "Message boards"
+      ],
+      "website": "https://www.vbulletin.com",
+      "meta": {
+        "generator": "^vBulletin ?([\\d.]+)?\\;version:\\1"
+      },
+      "cookies": {
+        "bblastactivity": "",
+        "bbsessionhash": ""
+      },
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Vercel": {
+      "cats": [
+        "PaaS"
+      ],
+      "website": "https://vercel.com",
+      "headers": {
+        "server": "^Vercel$",
+        "x-vercel-id": "",
+        "x-vercel-cache": ""
+      }
+    },
+    "Vercel Analytics": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://vercel.com/analytics",
+      "scripts": [
+        "/_vercel/insights/script\\.js",
+        "/_vercel/speed-insights/"
+      ]
+    },
+    "Video.js": {
+      "cats": [
+        "Video players"
+      ],
+      "website": "https://videojs.com",
+      "scripts": [
+        "video(?:\\.min)?\\.js",
+        "vjs\\.zencdn\\.net/([\\d.]+)/\\;version:\\1"
+      ],
+      "html": [
+        "<video[^>]+class=\\\"[^\\\"]*video-js"
+      ]
+    },
+    "Vimeo": {
+      "cats": [
+        "Video players"
+      ],
+      "website": "https://vimeo.com",
+      "html": [
+        "<iframe[^>]+player\\.vimeo\\.com"
+      ],
+      "scripts": [
+        "player\\.vimeo\\.com/api/player\\.js"
+      ]
+    },
+    "Vite": {
+      "cats": [
+        "Build tools"
+      ],
+      "website": "https://vitejs.dev",
+      "html": [
+        "<script type=\\\"module\\\"[^>]+src=\\\"[^\\\"]*/assets/index-[\\w-]{8}\\.js\\\"\\;confidence:50",
+        "<link rel=\\\"modulepreload\\\"[^>]+/assets/[\\w.-]+-[\\w-]{8}\\.js\\;confidence:50"
+      ],
+      "scripts": [
+        "/@vite/client"
+      ]
+    },
+    "VitePress": {
+      "cats": [
+        "Static site generators",
+        "Documentation"
+      ],
+      "website": "https://vitepress.dev",
+      "meta": {
+        "generator": "^VitePress(?: v([\\d.\\w-]+))?\\;version:\\1"
+      },
+      "html": [
+        "<div id=\\\"VPContent\\\"",
+        "class=\\\"VPNav"
+      ],
+      "implies": [
+        "Vue.js",
+        "Vite"
+      ]
+    },
+    "Vue.js": {
+      "cats": [
+        "JavaScript frameworks"
+      ],
+      "website": "https://vuejs.org",
+      "scripts": [
+        "vue(?:\\.runtime)?(?:\\.global)?(?:\\.prod)?(?:\\.min)?\\.js",
+        "/vue@([\\d.]+)/\\;version:\\1"
+      ],
+      "html": [
+        "<[^>]+\\sdata-v-[0-9a-f]{8}",
+        "<div[^>]+data-server-rendered=\\\"true\\\"",
+        "<[^>]+\\sdata-v-app"
+      ]
+    },
+    "VuePress": {
+      "cats": [
+        "Static site generators",
+        "Documentation"
+      ],
+      "website": "https://vuepress.vuejs.org",
+      "meta": {
+        "generator": "^VuePress ([\\d.]+)?\\;version:\\1"
+      },
+      "implies": [
+        "Vue.js"
+      ]
+    },
+    "Vuetify": {
+      "cats": [
+        "UI frameworks"
+      ],
+      "website": "https://vuetifyjs.com",
+      "html": [
+        "<[^>]+class=\\\"[^\\\"]*\\bv-application\\b"
+      ],
+      "implies": [
+        "Vue.js"
+      ]
+    },
+    "VWO": {
+      "cats": [
+        "A/B testing"
+      ],
+      "website": "https://vwo.com",
+      "inlineJs": [
+        "_vwo_code"
+      ],
+      "scripts": [
+        "dev\\.visualwebsiteoptimizer\\.com"
+      ]
+    },
+    "W3 Total Cache": {
+      "cats": [
+        "Caching"
+      ],
+      "website": "https://www.boldgrid.com/w3-total-cache/",
+      "html": [
+        "<!-- (?:Performance optimized|Served from:)[^>]+W3 Total Cache"
+      ],
+      "headers": {
+        "x-powered-by": "W3 Total Cache(?:/([\\d.]+))?\\;version:\\1"
+      },
+      "implies": [
+        "WordPress"
+      ]
+    },
+    "Webflow": {
+      "cats": [
+        "CMS",
+        "Website builders"
+      ],
+      "website": "https://webflow.com",
+      "meta": {
+        "generator": "^Webflow"
+      },
+      "html": [
+        "<html[^>]+data-wf-(?:page|site)="
+      ],
+      "scripts": [
+        "assets\\.website-files\\.com",
+        "/webflow\\.[\\w]+\\.js",
+        "cdn\\.prod\\.website-files\\.com"
+      ]
+    },
+    "Webpack": {
+      "cats": [
+        "Build tools"
+      ],
+      "website": "https://webpack.js.org",
+      "inlineJs": [
+        "webpackJsonp",
+        "__webpack_require__",
+        "webpackChunk[\\w$]*"
+      ]
+    },
+    "Weebly": {
+      "cats": [
+        "CMS",
+        "Website builders"
+      ],
+      "website": "https://www.weebly.com",
+      "scripts": [
+        "editmysite\\.com"
+      ],
+      "html": [
+        "weebly-footer"
+      ],
+      "inlineJs": [
+        "_W\\.configDomain"
+      ]
+    },
+    "Windows Server": {
+      "cats": [
+        "Operating systems"
+      ],
+      "website": "https://www.microsoft.com/windows-server"
+    },
+    "Wix": {
+      "cats": [
+        "CMS",
+        "Website builders"
+      ],
+      "website": "https://www.wix.com",
+      "meta": {
+        "generator": "^Wix\\.com Website Builder"
+      },
+      "headers": {
+        "x-wix-request-id": "",
+        "x-wix-renderer-server": ""
+      },
+      "scripts": [
+        "static\\.parastorage\\.com"
+      ],
+      "html": [
+        "static\\.wixstatic\\.com"
+      ],
+      "implies": [
+        "React"
+      ]
+    },
+    "WooCommerce": {
+      "cats": [
+        "Ecommerce"
+      ],
+      "website": "https://woocommerce.com",
+      "meta": {
+        "generator": "^WooCommerce ([\\d.]+)\\;version:\\1"
+      },
+      "scripts": [
+        "/woocommerce(?:\\.min)?\\.js(?:\\?ver=([\\d.]+))?\\;version:\\1",
+        "/wp-content/plugins/woocommerce/"
+      ],
+      "html": [
+        "<link[^>]+/woocommerce/",
+        "class=\\\"[^\\\"]*woocommerce"
+      ],
+      "implies": [
+        "WordPress"
+      ]
+    },
+    "WordPress": {
+      "cats": [
+        "CMS",
+        "Blogs"
+      ],
+      "website": "https://wordpress.org",
+      "meta": {
+        "generator": "^WordPress(?: ([\\d.]+))?\\;version:\\1"
+      },
+      "scripts": [
+        "/wp-(?:content|includes)/",
+        "wp-embed\\.min\\.js"
+      ],
+      "html": [
+        "<link[^>]+/wp-(?:content|includes)/",
+        "/wp-json/"
+      ],
+      "headers": {
+        "link": "rel=\\\"https://api\\.w\\.org/\\\"",
+        "x-pingback": "/xmlrpc\\.php$"
+      },
+      "cookies": {
+        "wordpress_*": "",
+        "wp-settings-*": ""
+      },
+      "implies": [
+        "PHP",
+        "MySQL"
+      ]
+    },
+    "WP Engine": {
+      "cats": [
+        "Hosting"
+      ],
+      "website": "https://wpengine.com",
+      "headers": {
+        "x-powered-by": "^WP Engine$",
+        "wpe-backend": "",
+        "x-wpe-loopback-upstream-addr": ""
+      },
+      "implies": [
+        "WordPress"
+      ]
+    },
+    "WP Rocket": {
+      "cats": [
+        "Caching"
+      ],
+      "website": "https://wp-rocket.me",
+      "html": [
+        "<!-- This website is like a Rocket"
+      ],
+      "headers": {
+        "x-rocket-nginx-bypass": ""
+      },
+      "implies": [
+        "WordPress"
+      ]
+    },
+    "WPBakery": {
+      "cats": [
+        "Page builders"
+      ],
+      "website": "https://wpbakery.com",
+      "meta": {
+        "generator": "WPBakery"
+      },
+      "html": [
+        "vc_row wpb_row"
+      ],
+      "implies": [
+        "WordPress"
+      ]
+    },
+    "X Pixel": {
+      "cats": [
+        "Advertising"
+      ],
+      "website": "https://business.x.com",
+      "scripts": [
+        "static\\.ads-twitter\\.com/uwt\\.js"
+      ],
+      "inlineJs": [
+        "static\\.ads-twitter\\.com/uwt\\.js"
+      ]
+    },
+    "XenForo": {
+      "cats": [
+        "Message boards"
+      ],
+      "website": "https://xenforo.com",
+      "cookies": {
+        "xf_csrf": "",
+        "xf_session": ""
+      },
+      "html": [
+        "<html[^>]+id=\\\"XF\\\""
+      ],
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Yandex.Metrika": {
+      "cats": [
+        "Analytics"
+      ],
+      "website": "https://metrika.yandex.ru",
+      "scripts": [
+        "mc\\.yandex\\.ru/metrika/"
+      ],
+      "inlineJs": [
+        "mc\\.yandex\\.ru/metrika/"
+      ]
+    },
+    "Yii": {
+      "cats": [
+        "Web frameworks"
+      ],
+      "website": "https://www.yiiframework.com",
+      "cookies": {
+        "YII_CSRF_TOKEN": ""
+      },
+      "html": [
+        "<input type=\\\"hidden\\\" name=\\\"_csrf\\\"[^>]*>\\;confidence:25"
+      ],
+      "scripts": [
+        "/yii(?:\\.activeForm|\\.validation)?\\.js"
+      ],
+      "implies": [
+        "PHP"
+      ]
+    },
+    "Yoast SEO": {
+      "cats": [
+        "SEO"
+      ],
+      "website": "https://yoast.com",
+      "html": [
+        "<!-- This site is optimized with the Yoast (?:WordPress )?SEO (?:Premium )?plugin v?([\\d.]+)\\;version:\\1",
+        "class=\\\"yoast-schema-graph"
+      ],
+      "implies": [
+        "WordPress"
+      ]
+    },
+    "YouTube": {
+      "cats": [
+        "Video players"
+      ],
+      "website": "https://www.youtube.com",
+      "html": [
+        "<iframe[^>]+youtube(?:-nocookie)?\\.com/embed"
+      ]
+    },
+    "Zendesk": {
+      "cats": [
+        "Live chat",
+        "Customer support"
+      ],
+      "website": "https://www.zendesk.com",
+      "scripts": [
+        "static\\.zdassets\\.com/ekr/snippet\\.js",
+        "assets\\.zendesk\\.com"
+      ]
+    }
+  }
+}

@@ -1,0 +1,202 @@
+//! End-to-end: serve two fake websites locally, crawl them, search the index.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::http::header;
+use axum::response::IntoResponse;
+use axum::routing::get;
+
+use techscan::crawler::{CrawlConfig, Crawler, parse_seed};
+use techscan::db::{self, Db};
+use techscan::detector::Detector;
+use techscan::fingerprints::RuleSet;
+use techscan::search::Query;
+
+async fn spawn(app: Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{addr}")
+}
+
+#[tokio::test]
+async fn crawl_and_search() {
+    // Site B: a Next.js app on Vercel.
+    let b = spawn(Router::new().route(
+        "/",
+        get(|| async {
+            (
+                [
+                    (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+                    (header::HeaderName::from_static("x-vercel-id"), "fra1::x"),
+                ],
+                r#"<html lang="de"><head><title>Pasta Planner</title>
+                <script src="/_next/static/chunks/main.js"></script></head>
+                <body><div id="__next">Plan your pasta week</div>
+                <script id="__NEXT_DATA__" type="application/json">{}</script></body></html>"#,
+            )
+                .into_response()
+        }),
+    ))
+    .await;
+
+    // Site A: WordPress blog linking to site B; robots.txt hides /private.
+    let link_b = b.clone();
+    let a = spawn(
+        Router::new()
+            .route(
+                "/",
+                get(move || {
+                    let b = link_b.clone();
+                    async move {
+                        (
+                            [(header::CONTENT_TYPE, "text/html"), (header::SERVER, "nginx/1.25.3")],
+                            format!(
+                                r#"<html lang="en"><head><title>Cooking Blog</title>
+                                <meta name="generator" content="WordPress 6.5.3">
+                                <meta name="description" content="Recipes for bread and olive oil">
+                                <script src="/wp-includes/js/jquery/jquery.min.js?ver=3.7.1"></script></head>
+                                <body><a href="/about">About</a> <a href="/private/x">secret</a>
+                                <a href="{b}/">Our planner</a></body></html>"#
+                            ),
+                        )
+                    }
+                }),
+            )
+            .route(
+                "/about",
+                get(|| async {
+                    (
+                        [(header::CONTENT_TYPE, "text/html")],
+                        r#"<html><body><p>About sourdough</p><script src="https://www.googletagmanager.com/gtag/js?id=G-XYZ"></script></body></html>"#,
+                    )
+                }),
+            )
+            .route("/private/x", get(|| async { "<html><body>should never be fetched: secretword</body></html>" }))
+            .route("/robots.txt", get(|| async { "User-agent: *\nDisallow: /private/\n" })),
+    )
+    .await;
+
+    let db = Db::open_in_memory().unwrap();
+    let rules = RuleSet::load_default().unwrap();
+    db.with(|c| db::sync_rules(c, &rules)).unwrap();
+    let crawler = Arc::new(
+        Crawler::new(
+            CrawlConfig {
+                concurrency: 2,
+                max_sites: Some(10),
+                pages_per_site: 5,
+                delay: Duration::from_millis(10),
+                ..Default::default()
+            },
+            Arc::new(Detector::new(rules)),
+            db.clone(),
+        )
+        .unwrap(),
+    );
+    crawler.add_seeds(&[parse_seed(&a).unwrap()]).await.unwrap();
+    let summary = tokio::time::timeout(Duration::from_secs(30), crawler.clone().run())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(summary.sites_crawled, 2, "{summary:?}");
+    assert_eq!(summary.sites_discovered, 1);
+
+    let search = |q: &str| {
+        let r = db.with(|c| db::search(c, &Query::parse(q), 1, 20)).unwrap();
+        let mut hosts: Vec<String> = r.sites.iter().map(|s| s.origin.clone()).collect();
+        hosts.sort();
+        hosts
+    };
+    assert_eq!(search("tech:wordpress@6.5"), vec![a.clone()]);
+    assert_eq!(search("cat:\"web servers\""), vec![a.clone()]);
+    // Google Analytics was only on the /about sub page.
+    assert_eq!(search("tech:\"google analytics\""), vec![a.clone()]);
+    assert_eq!(search("sourdough"), vec![a.clone()]);
+    assert_eq!(search("tech:next.js tech:vercel lang:de"), vec![b.clone()]);
+    assert_eq!(search("cat:\"javascript frameworks\""), vec![b.clone()]);
+    // robots.txt was honoured.
+    assert!(search("secretword").is_empty());
+
+    let site = db.with(|c| db::get_site(c, &a)).unwrap().unwrap();
+    assert_eq!(site.pages_crawled, 2);
+    assert_eq!(site.title, "Cooking Blog");
+    let wp = site
+        .technologies
+        .iter()
+        .find(|t| t.name == "WordPress")
+        .unwrap();
+    assert_eq!(wp.version, "6.5.3");
+    let names: Vec<&str> = site.technologies.iter().map(|t| t.name.as_str()).collect();
+    for expected in ["Nginx", "PHP", "MySQL", "jQuery", "Google Analytics"] {
+        assert!(
+            names.contains(&expected),
+            "{expected} missing from {names:?}"
+        );
+    }
+
+    // Re-running with an empty frontier finishes immediately.
+    let again = crawler.clone().run().await.unwrap();
+    assert_eq!(again.sites_crawled, 2); // counters are cumulative per crawler
+}
+
+#[tokio::test]
+async fn web_ui_and_api() {
+    let db = Db::open_in_memory().unwrap();
+    let rules = RuleSet::load_default().unwrap();
+    db.with(|c| {
+        db::sync_rules(c, &rules)?;
+        db::store_site(
+            c,
+            &db::SiteRecord {
+                origin: "https://shop.example".into(),
+                host: "shop.example".into(),
+                title: "Shoe <Shop>".into(),
+                technologies: vec![techscan::detector::Detection {
+                    name: "Shopify".into(),
+                    categories: vec!["Ecommerce".into()],
+                    version: String::new(),
+                    confidence: 100,
+                    evidence: vec!["script src".into()],
+                }],
+                ..Default::default()
+            },
+        )
+    })
+    .unwrap();
+    let base = spawn(techscan::web::router(techscan::web::AppState { db })).await;
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let get = |path: &str| {
+        let url = format!("{base}{path}");
+        let client = client.clone();
+        async move {
+            let r = client.get(url).send().await.unwrap();
+            (r.status().as_u16(), r.text().await.unwrap())
+        }
+    };
+
+    let (status, html) = get("/?q=tech%3Ashopify").await;
+    assert_eq!(status, 200);
+    assert!(html.contains("Shoe &lt;Shop&gt;"), "title must be escaped");
+    assert!(html.contains("1 matching site"));
+
+    let (status, json) = get("/api/search?q=cat:ecommerce").await;
+    assert_eq!(status, 200);
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["results"]["total"], 1);
+    assert_eq!(
+        v["results"]["sites"][0]["technologies"][0]["name"],
+        "Shopify"
+    );
+
+    assert_eq!(get("/site/shop.example").await.0, 200);
+    assert_eq!(get("/site/missing.example").await.0, 404);
+    assert_eq!(get("/api/sites/missing.example").await.0, 404);
+    let (_, techs) = get("/api/technologies").await;
+    assert!(techs.contains("\"Shopify\""));
+    assert_eq!(get("/technologies").await.0, 200);
+    // A malformed FTS query is reported, not a crash.
+    assert_eq!(get("/?q=%22unbalanced").await.0, 200);
+}
