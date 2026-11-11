@@ -4,7 +4,12 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::fingerprints::{Pattern, RuleSet, Technology, tech_rank};
+use std::collections::HashMap;
+
+use aho_corasick::{AhoCorasick, MatchKind};
+use scraper::Html;
+
+use crate::fingerprints::{DomCheck, Engine, Pattern, RuleSet, Technology, tech_rank};
 use crate::page::Page;
 
 /// A technology detected on a site.
@@ -19,7 +24,7 @@ pub struct Detection {
     pub evidence: Vec<String>,
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 struct Hit {
     confidence: u32,
     version: String,
@@ -38,25 +43,327 @@ impl Hit {
     }
 }
 
+/// Pattern fields that are matched against one large haystack (or, for
+/// `scripts`, a list of small ones). With thousands of rules, running every
+/// regex over a 512 KB page is the main cost of detection, so these fields
+/// are prefiltered: the literals each regex requires go into a single
+/// Aho-Corasick automaton, each haystack is scanned once, and only regexes
+/// whose literals occur are run.
+#[derive(Clone, Copy)]
+enum Field {
+    Html,
+    InlineJs,
+    Text,
+    Css,
+    Scripts,
+}
+
+impl Field {
+    const ALL: [Field; 5] = [
+        Field::Html,
+        Field::InlineJs,
+        Field::Text,
+        Field::Css,
+        Field::Scripts,
+    ];
+
+    fn patterns(self, t: &Technology) -> &[Pattern] {
+        match self {
+            Field::Html => &t.html,
+            Field::InlineJs => &t.inline_js,
+            Field::Text => &t.text,
+            Field::Css => &t.css,
+            Field::Scripts => &t.scripts,
+        }
+    }
+
+    fn evidence(self) -> &'static str {
+        match self {
+            Field::Html => "html",
+            Field::InlineJs => "inline script",
+            Field::Text => "text",
+            Field::Css => "inline css",
+            Field::Scripts => "script src",
+        }
+    }
+
+    fn haystacks(self, page: &Page) -> Vec<&str> {
+        match self {
+            Field::Html => vec![&page.html],
+            Field::InlineJs => vec![&page.inline_js],
+            Field::Text => vec![&page.text],
+            Field::Css => vec![&page.inline_css],
+            Field::Scripts => page.script_srcs.iter().map(String::as_str).collect(),
+        }
+    }
+}
+
+/// (technology index, pattern index within the field)
+type PatternRef = (usize, usize);
+
+/// Lower-cased ASCII literals, one of which occurs in every match of `regex`;
+/// `None` when no useful set can be derived (the regex must always run).
+pub fn required_literals(regex: &str) -> Option<Vec<String>> {
+    use regex_syntax::hir::literal::{ExtractKind, Extractor};
+    let hir = regex_syntax::ParserBuilder::new()
+        .build()
+        .parse(regex)
+        .ok()?;
+    let mut best: Option<Vec<String>> = None;
+    for kind in [ExtractKind::Prefix, ExtractKind::Suffix] {
+        let seq = Extractor::new().kind(kind).extract(&hir);
+        let Some(lits) = seq.literals() else { continue };
+        if lits.is_empty() {
+            continue;
+        }
+        let mut out = Vec::with_capacity(lits.len());
+        for l in lits {
+            let Ok(text) = std::str::from_utf8(l.as_bytes()) else {
+                return None;
+            };
+            if text.is_empty() || !text.is_ascii() {
+                out.clear();
+                break;
+            }
+            out.push(text.to_ascii_lowercase());
+        }
+        if out.is_empty() {
+            continue;
+        }
+        out.sort();
+        out.dedup();
+        // Prefer the set whose shortest literal is longest (fewer false hits).
+        let score = |v: &Vec<String>| v.iter().map(String::len).min().unwrap_or(0);
+        if best.as_ref().is_none_or(|b| score(&out) > score(b)) {
+            best = Some(out);
+        }
+    }
+    best
+}
+
+struct FieldIndex {
+    field: Field,
+    refs: Vec<PatternRef>,
+    ac: Option<AhoCorasick>,
+    /// For each automaton pattern id, the `refs` indexes it unlocks.
+    literal_owners: Vec<Vec<usize>>,
+    /// `refs` indexes without usable literals: always evaluated.
+    always: Vec<usize>,
+}
+
+impl FieldIndex {
+    fn build(rules: &RuleSet, field: Field) -> Self {
+        let mut refs = Vec::new();
+        let mut literals: Vec<String> = Vec::new();
+        let mut literal_ids: HashMap<String, usize> = HashMap::new();
+        let mut literal_owners: Vec<Vec<usize>> = Vec::new();
+        let mut always = Vec::new();
+        for (ti, t) in rules.technologies.iter().enumerate() {
+            for (pi, p) in field.patterns(t).iter().enumerate() {
+                let r = refs.len();
+                refs.push((ti, pi));
+                let lits = match p.regex {
+                    Engine::Std(_) => required_literals(&p.source),
+                    Engine::Fancy(_) => None,
+                };
+                let Some(lits) = lits else {
+                    always.push(r);
+                    continue;
+                };
+                for l in lits {
+                    let id = *literal_ids.entry(l.clone()).or_insert_with(|| {
+                        literals.push(l);
+                        literal_owners.push(Vec::new());
+                        literals.len() - 1
+                    });
+                    literal_owners[id].push(r);
+                }
+            }
+        }
+        let ac = if literals.is_empty() {
+            None
+        } else {
+            match AhoCorasick::builder()
+                .ascii_case_insensitive(true)
+                .match_kind(MatchKind::Standard)
+                .build(&literals)
+            {
+                Ok(ac) => Some(ac),
+                Err(e) => {
+                    tracing::warn!(
+                        "literal prefilter unavailable ({e}); matching patterns one by one"
+                    );
+                    always = (0..refs.len()).collect();
+                    None
+                }
+            }
+        };
+        FieldIndex {
+            field,
+            refs,
+            ac,
+            literal_owners,
+            always,
+        }
+    }
+
+    /// Patterns that may match `haystack`.
+    fn candidates(&self, haystack: &str) -> Vec<PatternRef> {
+        let mut selected = vec![false; self.refs.len()];
+        for &r in &self.always {
+            selected[r] = true;
+        }
+        if let Some(ac) = &self.ac {
+            let mut seen = vec![false; self.literal_owners.len()];
+            for m in ac.find_overlapping_iter(haystack) {
+                let id = m.pattern().as_usize();
+                if !std::mem::replace(&mut seen[id], true) {
+                    for &r in &self.literal_owners[id] {
+                        selected[r] = true;
+                    }
+                }
+            }
+        }
+        selected
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| **s)
+            .map(|(r, _)| self.refs[r])
+            .collect()
+    }
+}
+
+/// Prefilter for `dom` rules: all selector literals in one automaton.
+struct DomIndex {
+    ac: Option<AhoCorasick>,
+    /// `[tech][rule][alternative]` -> literal ids that must all be present.
+    rules: Vec<Vec<Vec<Vec<usize>>>>,
+    literal_count: usize,
+}
+
+impl DomIndex {
+    fn build(rules: &RuleSet) -> Self {
+        let mut ids: HashMap<String, usize> = HashMap::new();
+        let mut literals: Vec<String> = Vec::new();
+        let mut id = |l: &String| {
+            *ids.entry(l.clone()).or_insert_with(|| {
+                literals.push(l.clone());
+                literals.len() - 1
+            })
+        };
+        let rule_ids = rules
+            .technologies
+            .iter()
+            .map(|t| {
+                t.dom
+                    .iter()
+                    .map(|r| {
+                        r.literals
+                            .iter()
+                            .map(|alt| alt.iter().map(&mut id).collect())
+                            .collect()
+                    })
+                    .collect()
+            })
+            .collect();
+        let ac = (!literals.is_empty())
+            .then(|| {
+                AhoCorasick::builder()
+                    .ascii_case_insensitive(true)
+                    .match_kind(MatchKind::Standard)
+                    .build(&literals)
+                    .ok()
+            })
+            .flatten();
+        DomIndex {
+            literal_count: if ac.is_some() { literals.len() } else { 0 },
+            ac,
+            rules: rule_ids,
+        }
+    }
+
+    /// Which literals occur in `html`.
+    fn scan(&self, html: &str) -> Vec<bool> {
+        let mut found = vec![false; self.literal_count];
+        if let Some(ac) = &self.ac {
+            for m in ac.find_overlapping_iter(html) {
+                found[m.pattern().as_usize()] = true;
+            }
+        }
+        found
+    }
+
+    fn may_match(&self, tech: usize, rule: usize, found: &[bool]) -> bool {
+        let alts = &self.rules[tech][rule];
+        if alts.is_empty() || self.ac.is_none() {
+            return true;
+        }
+        alts.iter().any(|alt| alt.iter().all(|&l| found[l]))
+    }
+}
+
 pub struct Detector {
     rules: RuleSet,
+    indexes: Vec<FieldIndex>,
+    dom_index: DomIndex,
 }
 
 impl Detector {
     pub fn new(rules: RuleSet) -> Self {
-        Detector { rules }
+        let indexes = Field::ALL
+            .iter()
+            .map(|&f| FieldIndex::build(&rules, f))
+            .collect();
+        let dom_index = DomIndex::build(&rules);
+        Detector {
+            rules,
+            indexes,
+            dom_index,
+        }
     }
 
     pub fn rules(&self) -> &RuleSet {
         &self.rules
     }
 
-    /// Detect technologies on a single page.
+    /// Detect technologies on a single page (parsing its HTML if `dom` rules
+    /// need it).
     pub fn detect(&self, page: &Page) -> Vec<Detection> {
+        self.run(Ctx {
+            page,
+            dom_found: self.dom_index.scan(&page.html),
+            doc_ref: None,
+            doc_owned: None,
+        })
+    }
+
+    /// Detect technologies reusing an already parsed DOM (see [`Page::parse`]).
+    pub fn detect_with_doc(&self, page: &Page, doc: &Html) -> Vec<Detection> {
+        self.run(Ctx {
+            page,
+            dom_found: self.dom_index.scan(&page.html),
+            doc_ref: Some(doc),
+            doc_owned: None,
+        })
+    }
+
+    fn run(&self, mut ctx: Ctx) -> Vec<Detection> {
+        let mut per_tech: Vec<Hit> = vec![Hit::default(); self.rules.technologies.len()];
+        for idx in &self.indexes {
+            for hay in idx.field.haystacks(ctx.page) {
+                for (ti, pi) in idx.candidates(hay) {
+                    let p = &idx.field.patterns(&self.rules.technologies[ti])[pi];
+                    if let Some(v) = p.matches(hay) {
+                        per_tech[ti].add(p, v, idx.field.evidence().into());
+                    }
+                }
+            }
+        }
         let mut hits: BTreeMap<&str, Hit> = BTreeMap::new();
-        for tech in &self.rules.technologies {
-            let mut hit = Hit::default();
-            self.match_tech(tech, page, &mut hit);
+        for (ti, (tech, mut hit)) in self.rules.technologies.iter().zip(per_tech).enumerate() {
+            match_tech(tech, &mut ctx, &mut hit, |ri, found| {
+                self.dom_index.may_match(ti, ri, found)
+            });
             if hit.confidence > 0 {
                 hits.insert(tech.name.as_str(), hit);
             }
@@ -64,62 +371,9 @@ impl Detector {
         self.finish(hits)
     }
 
-    fn match_tech(&self, tech: &Technology, page: &Page, hit: &mut Hit) {
-        let url = page.url.as_str();
-        for p in &tech.url {
-            if let Some(v) = p.matches(url) {
-                hit.add(p, v, "url".into());
-            }
-        }
-        for (name, p) in &tech.headers {
-            if let Some(values) = page.headers.get(name) {
-                for value in values {
-                    if let Some(v) = p.matches(value) {
-                        hit.add(p, v, format!("header[{name}]"));
-                    }
-                }
-            }
-        }
-        for (matcher, p) in &tech.cookies {
-            for (name, value) in &page.cookies {
-                if matcher.is_match(name)
-                    && let Some(v) = p.matches(value)
-                {
-                    hit.add(p, v, format!("cookie[{name}]"));
-                }
-            }
-        }
-        for (name, p) in &tech.meta {
-            for (k, content) in &page.meta {
-                if k == name
-                    && let Some(v) = p.matches(content)
-                {
-                    hit.add(p, v, format!("meta[{name}]"));
-                }
-            }
-        }
-        for p in &tech.scripts {
-            for src in &page.script_srcs {
-                if let Some(v) = p.matches(src) {
-                    hit.add(p, v, "script src".into());
-                }
-            }
-        }
-        for p in &tech.inline_js {
-            if let Some(v) = p.matches(&page.inline_js) {
-                hit.add(p, v, "inline script".into());
-            }
-        }
-        for p in &tech.html {
-            if let Some(v) = p.matches(&page.html) {
-                hit.add(p, v, "html".into());
-            }
-        }
-    }
-
-    /// Resolve implications/exclusions and turn hits into detections.
-    fn finish<'a>(&'a self, mut hits: BTreeMap<&'a str, Hit>) -> Vec<Detection> {
-        // Follow `implies` transitively.
+    /// Follow `implies` transitively from the direct hits.
+    fn imply<'a>(&'a self, direct: &BTreeMap<&'a str, Hit>) -> BTreeMap<&'a str, Hit> {
+        let mut hits: BTreeMap<&str, Hit> = direct.iter().map(|(k, h)| (*k, h.clone())).collect();
         let mut queue: Vec<&str> = hits.keys().copied().collect();
         while let Some(name) = queue.pop() {
             let Some(tech) = self.rules.get(name) else {
@@ -127,12 +381,18 @@ impl Detector {
             };
             let parent_conf = hits.get(name).map(|h| h.confidence.min(100)).unwrap_or(0);
             for implied in &tech.implies {
-                let implied_tech = self.rules.get(implied).expect("validated");
+                let implied_tech = self.rules.get(&implied.name).expect("validated");
+                let conf = parent_conf * implied.confidence as u32 / 100;
                 let key = implied_tech.name.as_str();
                 let entry = hits.entry(key).or_default();
                 let evidence = format!("implied by {}", tech.name);
-                if entry.confidence < parent_conf {
-                    entry.confidence = parent_conf;
+                if let Some(v) = &implied.version
+                    && entry.version.is_empty()
+                {
+                    entry.version = v.clone();
+                }
+                if entry.confidence < conf {
+                    entry.confidence = conf;
                     if !entry.evidence.contains(&evidence) {
                         entry.evidence.push(evidence);
                     }
@@ -140,6 +400,35 @@ impl Detector {
                 }
             }
         }
+        hits
+    }
+
+    /// Resolve requirements, implications and exclusions; build detections.
+    fn finish<'a>(&'a self, mut direct: BTreeMap<&'a str, Hit>) -> Vec<Detection> {
+        // Drop technologies whose `requires` / `requiresCategory` are not met,
+        // until nothing changes (removing one can invalidate another).
+        let mut hits = loop {
+            let all = self.imply(&direct);
+            let has_cat = |cat: &str| {
+                all.keys()
+                    .filter_map(|n| self.rules.get(n))
+                    .any(|t| t.categories.iter().any(|c| c.eq_ignore_ascii_case(cat)))
+            };
+            let before = direct.len();
+            direct.retain(|name, _| {
+                let t = self.rules.get(name).expect("known tech");
+                t.requires
+                    .iter()
+                    .all(|r| all.keys().any(|k| k.eq_ignore_ascii_case(r)))
+                    && (t.requires_category.is_empty()
+                        || t.requires_category.iter().any(|c| has_cat(c)))
+            });
+            if direct.len() == before {
+                break all;
+            }
+        };
+        hits.retain(|_, h| h.confidence > 0);
+
         // Apply exclusions.
         let excluded: Vec<String> = hits
             .keys()
@@ -163,6 +452,100 @@ impl Detector {
             .collect();
         sort_detections(&mut out);
         out
+    }
+}
+
+/// Per-page matching state. The DOM is only parsed if some `dom` rule's
+/// literals are all present in the HTML.
+struct Ctx<'p> {
+    page: &'p Page,
+    /// Which `dom` literals occur in the page (see [`DomIndex`]).
+    dom_found: Vec<bool>,
+    doc_ref: Option<&'p Html>,
+    doc_owned: Option<Html>,
+}
+
+impl Ctx<'_> {
+    fn doc(&mut self) -> &Html {
+        if let Some(d) = self.doc_ref {
+            return d;
+        }
+        let page = self.page;
+        self.doc_owned
+            .get_or_insert_with(|| Html::parse_document(&page.html))
+    }
+}
+
+/// Fields not covered by a [`FieldIndex`]: few patterns or small haystacks.
+fn match_tech(
+    tech: &Technology,
+    ctx: &mut Ctx,
+    hit: &mut Hit,
+    dom_may_match: impl Fn(usize, &[bool]) -> bool,
+) {
+    let page = ctx.page;
+    let url = page.url.as_str();
+    for p in &tech.url {
+        if let Some(v) = p.matches(url) {
+            hit.add(p, v, "url".into());
+        }
+    }
+    for (name, p) in &tech.headers {
+        if let Some(values) = page.headers.get(name) {
+            for value in values {
+                if let Some(v) = p.matches(value) {
+                    hit.add(p, v, format!("header[{name}]"));
+                }
+            }
+        }
+    }
+    for (matcher, p) in &tech.cookies {
+        for (name, value) in &page.cookies {
+            if matcher.is_match(name)
+                && let Some(v) = p.matches(value)
+            {
+                hit.add(p, v, format!("cookie[{name}]"));
+            }
+        }
+    }
+    for (name, p) in &tech.meta {
+        for (k, content) in &page.meta {
+            if k == name
+                && let Some(v) = p.matches(content)
+            {
+                hit.add(p, v, format!("meta[{name}]"));
+            }
+        }
+    }
+    for (ri, rule) in tech.dom.iter().enumerate() {
+        if !dom_may_match(ri, &ctx.dom_found) {
+            continue;
+        }
+        let doc = ctx.doc();
+        for el in doc.select(&rule.selector).take(50) {
+            for check in &rule.checks {
+                match check {
+                    DomCheck::Exists(p) => hit.add(p, String::new(), "dom".into()),
+                    DomCheck::Attribute(attr, p) => {
+                        if let Some(value) = el.value().attr(attr)
+                            && let Some(v) = p.matches(value)
+                        {
+                            hit.add(p, v, "dom".into());
+                        }
+                    }
+                    DomCheck::Text(p) => {
+                        let text: String = el.text().collect();
+                        if let Some(v) = p.matches(&text) {
+                            hit.add(p, v, "dom".into());
+                        }
+                    }
+                }
+            }
+            // One matching element is enough for existence checks.
+            if rule.checks.iter().all(|c| matches!(c, DomCheck::Exists(_))) {
+                break;
+            }
+        }
     }
 }
 
@@ -297,6 +680,55 @@ mod tests {
             "<html><body><p>hello</p></body></html>",
         );
         assert!(detector().detect(&p).is_empty());
+    }
+
+    #[test]
+    fn dom_text_css_requires_and_implied_confidence() {
+        let rules = RuleSet::from_json(
+            r#"{"technologies": {
+                "Base":   {"cats": ["CMS"], "dom": ["div#base-root"], "implies": ["Lang\\;confidence:50"]},
+                "Lang":   {"cats": ["Programming languages"]},
+                "Plugin": {"cats": ["Widgets"], "text": ["powered by plugin"], "requires": ["Base"]},
+                "Orphan": {"cats": ["Widgets"], "text": ["powered by plugin"], "requires": ["Missing"]},
+                "Missing":{"cats": ["CMS"]},
+                "CatDep": {"cats": ["Widgets"], "css": ["--catdep-"], "requiresCategory": ["CMS"]},
+                "Ver":    {"cats": ["JavaScript libraries"],
+                           "dom": {"link[href*='ver.css']": {"attributes": {"href": "ver\\.css\\?v=([\\d.]+)\\;version:\\1"}},
+                                   "h1.title": {"text": "^Welcome to (\\w+)$\\;confidence:40"}}},
+                "Absent": {"cats": ["Widgets"], "dom": ["section.never-here"]}
+            }}"#,
+        )
+        .unwrap();
+        let html = r#"<html><head><link rel="stylesheet" href="/ver.css?v=2.1.0">
+            <style>:root{--catdep-color:red}</style></head>
+            <body><div id="base-root"></div><h1 class="title">Welcome to Mars</h1>
+            <footer>Powered by Plugin</footer></body></html>"#;
+        let d = Detector::new(rules).detect(&page("https://x.example/", &[], html));
+        assert_eq!(names(&d), ["Base", "Ver", "Lang", "CatDep", "Plugin"]);
+        assert_eq!(find(&d, "Lang").confidence, 50);
+        let ver = find(&d, "Ver");
+        assert_eq!(ver.version, "2.1.0");
+        assert_eq!(ver.confidence, 100);
+        assert_eq!(find(&d, "Plugin").evidence, vec!["text"]);
+    }
+
+    #[test]
+    fn literal_extraction() {
+        // The longer suffix beats the prefix "<link".
+        assert_eq!(
+            required_literals(r"<link[^>]+/wp-content/").unwrap(),
+            vec!["/wp-content/"]
+        );
+        assert_eq!(
+            required_literals(r"cdn\.(?:shopify|bigcommerce)\.com").unwrap(),
+            vec!["cdn.bigcommerce.com", "cdn.shopify.com"]
+        );
+        assert_eq!(
+            required_literals(r"[^/]*\.Next\.js$").unwrap(),
+            vec![".next.js"]
+        );
+        assert!(required_literals(r".*").is_none());
+        assert!(required_literals(r"(?:foo)?").is_none());
     }
 
     #[test]

@@ -36,6 +36,8 @@ pub struct Page {
     pub script_srcs: Vec<String>,
     /// Concatenated inline `<script>` bodies.
     pub inline_js: String,
+    /// Concatenated inline `<style>` bodies.
+    pub inline_css: String,
     /// Absolute http(s) links found in `<a href>`, without fragments.
     pub links: Vec<Url>,
 }
@@ -52,6 +54,7 @@ sel!(SEL_A, "a[href]");
 sel!(SEL_HTML, "html");
 sel!(SEL_BASE, "base[href]");
 sel!(SEL_BODY, "body");
+sel!(SEL_STYLE, "style");
 
 impl Page {
     /// Build a page from response parts. This is CPU bound and synchronous; the
@@ -62,6 +65,18 @@ impl Page {
         headers: HashMap<String, Vec<String>>,
         body: &str,
     ) -> Page {
+        Self::parse(url, status, headers, body).0
+    }
+
+    /// Like [`Page::from_parts`], but also returns the parsed DOM so it can be
+    /// reused (e.g. by the detector's `dom` rules) instead of parsing twice.
+    /// `Html` is not `Send`: use it before the next `.await`.
+    pub fn parse(
+        url: Url,
+        status: u16,
+        headers: HashMap<String, Vec<String>>,
+        body: &str,
+    ) -> (Page, Html) {
         let cookies = headers
             .get("set-cookie")
             .map(|vals| vals.iter().filter_map(|v| parse_set_cookie(v)).collect())
@@ -122,6 +137,16 @@ impl Page {
         }
         truncate_at_char(&mut inline_js, MAX_INLINE_JS);
 
+        let mut inline_css = String::new();
+        for s in doc.select(&SEL_STYLE) {
+            if inline_css.len() >= MAX_INLINE_JS {
+                break;
+            }
+            inline_css.extend(s.text());
+            inline_css.push('\n');
+        }
+        truncate_at_char(&mut inline_css, MAX_INLINE_JS);
+
         let mut links = Vec::new();
         for a in doc.select(&SEL_A) {
             let href = a.value().attr("href").unwrap_or_default().trim();
@@ -170,12 +195,11 @@ impl Page {
                 out
             })
             .unwrap_or_default();
-        drop(doc);
 
         let mut html = body.to_string();
         truncate_at_char(&mut html, MAX_HTML_FOR_PATTERNS);
 
-        Page {
+        let page = Page {
             url,
             status,
             headers,
@@ -188,8 +212,10 @@ impl Page {
             meta,
             script_srcs,
             inline_js,
+            inline_css,
             links,
-        }
+        };
+        (page, doc)
     }
 }
 
@@ -254,6 +280,7 @@ mod tests {
             vec!["https://site.example/wp-includes/js/jquery/jquery.min.js?ver=3.7.1"]
         );
         assert!(p.inline_js.contains("dataLayer"));
+        assert!(p.inline_css.contains(".x{}"));
         assert_eq!(p.links.len(), 2);
         assert_eq!(p.links[0].as_str(), "https://site.example/about");
         assert_eq!(p.text, "Hi there About x mail");

@@ -107,6 +107,22 @@ enum Command {
     },
     /// Index statistics.
     Stats,
+    /// Convert Wappalyzer-format rules (e.g. a clone of
+    /// https://github.com/enthec/webappanalyzer) into a techscan rules file.
+    /// Use the result with `--rules <FILE>`.
+    ImportWappalyzer {
+        /// Directory containing categories.json and technologies/ (or src/ with them).
+        dir: PathBuf,
+        /// Output file.
+        #[arg(short, long, default_value = "rules.json")]
+        output: PathBuf,
+        /// Do not add techscan's built-in technologies missing from the source.
+        #[arg(long)]
+        no_builtin: bool,
+        /// Print the import report as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Run the web search UI and JSON API.
     Serve {
         #[arg(short, long, env = "TECHSCAN_ADDR", default_value = "127.0.0.1:8080")]
@@ -146,6 +162,77 @@ async fn main() -> Result<()> {
         .init();
 
     let cli = Cli::parse();
+
+    // Importing does not need (and must not depend on) a loaded rule set.
+    if let Command::ImportWappalyzer {
+        dir,
+        output,
+        no_builtin,
+        json,
+    } = &cli.command
+    {
+        let started = std::time::Instant::now();
+        let (doc, report) = techscan::wappalyzer::import(dir, !no_builtin)?;
+        std::fs::write(output, serde_json::to_string_pretty(&doc)?)
+            .with_context(|| format!("writing {}", output.display()))?;
+        if *json {
+            println!("{}", serde_json::to_string_pretty(&report)?);
+        } else {
+            println!(
+                "Imported {} technologies in {} categories from {}",
+                report.source_technologies,
+                report.categories,
+                dir.display()
+            );
+            println!(
+                "  patterns kept: {}, dropped (invalid regex): {}",
+                report.patterns_kept, report.patterns_dropped
+            );
+            println!(
+                "  DOM selectors dropped: {}, DOM property checks dropped: {}",
+                report.selectors_dropped, report.dom_property_checks_dropped
+            );
+            println!(
+                "  references to unknown technologies dropped: {}",
+                report.references_dropped
+            );
+            if !report.unsupported_fields.is_empty() {
+                let f: Vec<String> = report
+                    .unsupported_fields
+                    .iter()
+                    .map(|(k, v)| format!("{k} ({v})"))
+                    .collect();
+                println!("  browser-only fields skipped: {}", f.join(", "));
+            }
+            if !report.unknown_fields.is_empty() {
+                let f: Vec<String> = report
+                    .unknown_fields
+                    .iter()
+                    .map(|(k, v)| format!("{k} ({v})"))
+                    .collect();
+                println!("  unknown fields skipped: {}", f.join(", "));
+            }
+            println!(
+                "  {} technologies have no statically detectable signal (only reachable via implies)",
+                report.without_static_signals
+            );
+            if report.builtin_added + report.builtin_merged > 0 {
+                println!(
+                    "  built-in techscan rules: {} technologies added, {} enriched with extra patterns",
+                    report.builtin_added, report.builtin_merged
+                );
+            }
+            println!(
+                "Wrote {} technologies to {} in {:.1}s. Use it with: techscan --rules {} <command>",
+                report.output_technologies,
+                output.display(),
+                started.elapsed().as_secs_f32(),
+                output.display()
+            );
+        }
+        return Ok(());
+    }
+
     let rules = load_rules(cli.rules.as_ref())?;
 
     match cli.command {
@@ -224,12 +311,10 @@ async fn main() -> Result<()> {
             let config = CrawlConfig::default();
             let crawler = Crawler::new(
                 config,
-                Arc::new(Detector::new(rules.clone())),
+                Arc::new(Detector::new(rules)),
                 Db::open_in_memory()?,
             )?;
-            let page = crawler.fetch_page(&url).await?;
-            let detector = Detector::new(rules);
-            let detections = detector.detect(&page);
+            let (page, detections) = crawler.fetch_and_detect(&url).await?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&detections)?);
             } else {
@@ -237,9 +322,15 @@ async fn main() -> Result<()> {
                 if detections.is_empty() {
                     println!("  no technologies detected");
                 }
+                let width = |f: &dyn Fn(&techscan::detector::Detection) -> usize, min: usize| {
+                    detections.iter().map(f).max().unwrap_or(0).max(min)
+                };
+                let name_w = width(&|d| d.name.chars().count(), 12);
+                let ver_w = width(&|d| d.version.chars().count(), 7);
+                let cat_w = width(&|d| d.categories.join(", ").chars().count(), 10);
                 for d in &detections {
                     println!(
-                        "  {:<28} {:<12} {:>4}%  {:<36} {}",
+                        "  {:<name_w$} {:<ver_w$} {:>4}%  {:<cat_w$} {}",
                         d.name,
                         d.version,
                         d.confidence,
@@ -303,6 +394,8 @@ async fn main() -> Result<()> {
             let s = db.with(|c| db::stats(c))?;
             println!("{}", serde_json::to_string_pretty(&s)?);
         }
+
+        Command::ImportWappalyzer { .. } => unreachable!("handled above"),
 
         Command::Serve { addr } => {
             let db = Db::open(&cli.db)?;

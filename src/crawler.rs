@@ -25,7 +25,7 @@ use tracing::{debug, info, warn};
 use url::Url;
 
 use crate::db::{self, Db, SiteRecord};
-use crate::detector::{self, Detector};
+use crate::detector::{self, Detection, Detector};
 use crate::page::{Page, truncate_at_char};
 
 pub const DEFAULT_USER_AGENT: &str = concat!(
@@ -304,7 +304,7 @@ impl Crawler {
         }
 
         // --- start page -----------------------------------------------------
-        let first = match self.fetch_page(&start).await {
+        let first = match self.fetch_and_detect(&start).await {
             Ok(p) => p,
             Err(e) => {
                 self.stats.failed.fetch_add(1, Ordering::Relaxed);
@@ -318,11 +318,11 @@ impl Crawler {
 
         // Redirected to another origin (e.g. example.com -> www.example.com):
         // index the site under its final origin.
-        let final_origin = origin_of(&first.url);
+        let final_origin = origin_of(&first.0.url);
         if final_origin != origin {
             record.origin = final_origin.clone();
-            record.host = first.url.host_str().unwrap_or_default().to_string();
-            let (o, u) = (final_origin.clone(), first.url.to_string());
+            record.host = first.0.url.host_str().unwrap_or_default().to_string();
+            let (o, u) = (final_origin.clone(), first.0.url.to_string());
             let ours = self
                 .db
                 .call(move |c| db::claim_alias(c, &o, &u, depth))
@@ -334,7 +334,9 @@ impl Crawler {
         }
         let site_origin = record.origin.clone();
 
-        let mut pages = vec![first];
+        let (first_page, first_detections) = first;
+        let mut pages = vec![first_page];
+        let mut detections = vec![first_detections];
 
         // --- a few more same-site pages ---------------------------------------
         let mut seen: HashSet<String> = pages.iter().map(|p| p.url.to_string()).collect();
@@ -362,19 +364,15 @@ impl Crawler {
                 continue;
             }
             tokio::time::sleep(delay).await;
-            match self.fetch_page(&url).await {
-                Ok(p) => pages.push(p),
+            match self.fetch_and_detect(&url).await {
+                Ok((p, d)) => {
+                    pages.push(p);
+                    detections.push(d);
+                }
                 Err(e) => debug!(%url, "subpage failed: {e:#}"),
             }
         }
-
-        // --- detect ---------------------------------------------------------------
-        let detector = self.detector.clone();
-        let (pages, detections) = tokio::task::spawn_blocking(move || {
-            let per_page: Vec<_> = pages.iter().map(|p| detector.detect(p)).collect();
-            (pages, detector::merge(per_page))
-        })
-        .await?;
+        let detections = detector::merge(detections);
 
         let home = &pages[0];
         record.final_url = Some(home.url.to_string());
@@ -478,8 +476,32 @@ impl Crawler {
         }
     }
 
+    /// Fetch a URL, parse it and detect its technologies. The HTML is parsed
+    /// once and shared between page extraction and `dom` rules.
+    pub async fn fetch_and_detect(&self, url: &Url) -> Result<(Page, Vec<Detection>)> {
+        let (final_url, status, headers, body) = self.fetch_raw(url).await?;
+        let detector = self.detector.clone();
+        tokio::task::spawn_blocking(move || {
+            let (page, doc) = Page::parse(final_url, status, headers, &body);
+            let detections = detector.detect_with_doc(&page, &doc);
+            (page, detections)
+        })
+        .await
+        .context("parsing page")
+    }
+
     /// Fetch a URL and turn it into a [`Page`].
     pub async fn fetch_page(&self, url: &Url) -> Result<Page> {
+        let (final_url, status, headers, body) = self.fetch_raw(url).await?;
+        tokio::task::spawn_blocking(move || Page::from_parts(final_url, status, headers, &body))
+            .await
+            .context("parsing page")
+    }
+
+    async fn fetch_raw(
+        &self,
+        url: &Url,
+    ) -> Result<(Url, u16, HashMap<String, Vec<String>>, String)> {
         let resp = self
             .client
             .get(url.as_str())
@@ -516,9 +538,7 @@ impl Crawler {
         } else {
             bail!("not an HTML page ({content_type})");
         };
-        tokio::task::spawn_blocking(move || Page::from_parts(final_url, status, headers, &body))
-            .await
-            .context("parsing page")
+        Ok((final_url, status, headers, body))
     }
 }
 

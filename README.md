@@ -39,7 +39,8 @@ cargo build --release
 
 | Piece | File | What it does |
 |---|---|---|
-| Fingerprints | `data/technologies.json`, `src/fingerprints.rs` | ~300 technology rules, compiled into the binary |
+| Fingerprints | `data/technologies.json`, `src/fingerprints.rs` | ~300 built-in technology rules, or ~7,700 imported from Wappalyzer |
+| Wappalyzer import | `src/wappalyzer.rs` | Converts Wappalyzer-format rules into techscan's format |
 | Page parsing | `src/page.rs` | Extracts headers, cookies, `<meta>`, script URLs, inline JS, links and text |
 | Detection | `src/detector.rs` | Matches rules, extracts versions, follows `implies` / `excludes` |
 | Crawler | `src/crawler.rs` | Concurrent, polite, robots.txt aware, resumable |
@@ -104,18 +105,75 @@ easy to read and extend:
 | `scripts` | absolute `<script src>` URLs |
 | `inlineJs` | the contents of inline `<script>` tags |
 | `html` | raw HTML (first 512 KB) |
+| `text` | the page's visible text |
+| `css` | the contents of inline `<style>` tags |
+| `dom` | CSS selectors: a list (element exists), or `{"selector": {"exists": "", "attributes": {"href": "pattern"}, "text": "pattern"}}` |
 | `url` | the final page URL |
-| `implies` / `excludes` | other technologies |
+| `implies` / `excludes` | other technologies (`"PHP\\;confidence:50"`, `"Magento\\;version:2"`) |
+| `requires` / `requiresCategory` | only report this technology alongside one of these |
 
-Patterns are case-insensitive regular expressions (Rust `regex` syntax, so no
-look-around). They can end with `\;version:\1` to build a version from capture
-groups and `\;confidence:50` to count as weaker evidence. A technology's
-confidence is the sum of its matches, capped at 100.
+Patterns are case-insensitive regular expressions. They can end with
+`\;version:\1` to build a version from capture groups (`\1?yes:no` ternaries
+work too) and `\;confidence:50` to count as weaker evidence. A technology's
+confidence is the sum of its matches, capped at 100. Patterns are compiled with
+the linear-time `regex` crate; the few that need look-around fall back to
+`fancy-regex`.
 
 To use your own rules without rebuilding, pass `--rules my-rules.json` (or set
 `TECHSCAN_RULES`). Detection is static: JavaScript is not executed, so
 technologies that only show up at runtime with no trace in the HTML, headers or
 script URLs are not detected.
+
+Detection stays fast with thousands of rules. The regexes for the big
+haystacks (HTML, inline scripts, text, CSS, script URLs) are prefiltered:
+the literal strings each regex requires go into one Aho-Corasick automaton,
+each haystack is scanned once, and only regexes whose literals appear are run.
+`dom` selectors are prefiltered the same way, and the page's HTML is parsed only
+once. With the full ~7,700-technology Wappalyzer set, parsing a 512 KB page and
+running detection on it takes about 25 ms.
+
+### Using the Wappalyzer rule set
+
+Wappalyzer's own rules have been closed since 2023. The last open version
+is maintained by the community at
+[enthec/webappanalyzer](https://github.com/enthec/webappanalyzer) (GPL-3.0),
+with about 7,700 technologies. To use them:
+
+```bash
+git clone --depth 1 https://github.com/enthec/webappanalyzer
+```
+
+```bash
+techscan import-wappalyzer webappanalyzer -o rules.json
+```
+
+```bash
+techscan --rules rules.json crawl example.com
+```
+
+The importer maps their schema onto techscan's (numeric category ids become
+names, `scriptSrc` becomes `scripts`, `scripts` becomes `inlineJs`). It also
+merges in the built-in rules: technologies they lack are added, and shared ones
+gain techscan's static patterns. That matters because many of their rules lean
+on JavaScript globals, for example Next.js's `__NEXT_DATA__`. It prints a report
+of what was converted and what was dropped:
+
+```
+Imported 7699 technologies in 109 categories
+  patterns kept: 8195, dropped (invalid regex): 0
+  DOM selectors dropped: 1, DOM property checks dropped: 2
+  browser-only fields skipped: certIssuer (6), dns (145), js (3363), probe (3), robots (1), xhr (147)
+  1048 technologies have no statically detectable signal (only reachable via implies)
+  built-in techscan rules: 29 technologies added, 213 enriched with extra patterns
+```
+
+Fields that need a real browser or extra lookups (`js`, `xhr`, `dns`,
+`certIssuer`, `probe`) are skipped. Technologies detected *only* through
+them won't show up. That covers about 1,050 technologies, mostly SaaS widgets
+whose only trace is a JavaScript global.
+
+Pass `--rules` to `serve` too, so that categories and technology links match
+what the crawler stored.
 
 ### Searching
 
@@ -158,6 +216,7 @@ Shopify stores tend to pair it with.
 techscan detect <url> [--json]       one-off detection, nothing stored
 techscan technologies [--all]        usage counts across the index
 techscan stats                       index statistics
+techscan import-wappalyzer <dir>     convert Wappalyzer-format rules (see above)
 ```
 
 The database defaults to `./techscan.db` (`--db` or `TECHSCAN_DB` to
@@ -173,6 +232,12 @@ The tests include an end-to-end crawl (`tests/crawl_e2e.rs`) that serves two
 fake sites locally, a WordPress blog and a Next.js app, then checks that the
 link between them is followed, `robots.txt` is honoured, sub-page detections
 are merged and every query form returns the right sites.
+
+To benchmark detection speed for a rule set against live pages:
+
+```bash
+cargo run --release --example bench_detect -- rules.json wordpress.org www.bbc.com
+```
 
 ## License
 
