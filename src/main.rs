@@ -29,7 +29,8 @@ struct Cli {
         default_value = "techscan.db"
     )]
     db: PathBuf,
-    /// Use a custom fingerprint file instead of the built-in rules.
+    /// Fingerprints to use: `bundled` (default, ~7,700 technologies from
+    /// Wappalyzer), `core` (techscan's own ~300, faster startup) or a JSON file.
     #[arg(long, global = true, env = "TECHSCAN_RULES")]
     rules: Option<PathBuf>,
     #[command(subcommand)]
@@ -130,13 +131,6 @@ enum Command {
     },
 }
 
-fn load_rules(path: Option<&PathBuf>) -> Result<RuleSet> {
-    match path {
-        Some(p) => RuleSet::load_file(p),
-        None => RuleSet::load_default(),
-    }
-}
-
 fn read_seeds(args: &[String], file: Option<&PathBuf>) -> Result<Vec<url::Url>> {
     let mut raw: Vec<String> = args.to_vec();
     if let Some(f) = file {
@@ -233,7 +227,7 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    let rules = load_rules(cli.rules.as_ref())?;
+    let rules = RuleSet::load(cli.rules.as_deref())?;
 
     match cli.command {
         Command::Crawl {

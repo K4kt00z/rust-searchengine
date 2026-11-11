@@ -39,7 +39,7 @@ cargo build --release
 
 | Piece | File | What it does |
 |---|---|---|
-| Fingerprints | `data/technologies.json`, `src/fingerprints.rs` | ~300 built-in technology rules, or ~7,700 imported from Wappalyzer |
+| Fingerprints | `data/wappalyzer.json`, `data/technologies.json`, `src/fingerprints.rs` | ~7,700 bundled technologies (Wappalyzer-derived) plus techscan's own rules |
 | Wappalyzer import | `src/wappalyzer.rs` | Converts Wappalyzer-format rules into techscan's format |
 | Page parsing | `src/page.rs` | Extracts headers, cookies, `<meta>`, script URLs, inline JS, links and text |
 | Detection | `src/detector.rs` | Matches rules, extracts versions, follows `implies` / `excludes` |
@@ -81,8 +81,8 @@ Useful flags:
 
 ### Detection
 
-Rules use the same conventions as Wappalyzer-style fingerprints, so they are
-easy to read and extend:
+Rules use the Wappalyzer fingerprint conventions. Here is a rule from
+techscan's own `data/technologies.json`:
 
 ```json
 "WordPress": {
@@ -119,8 +119,7 @@ confidence is the sum of its matches, capped at 100. Patterns are compiled with
 the linear-time `regex` crate; the few that need look-around fall back to
 `fancy-regex`.
 
-To use your own rules without rebuilding, pass `--rules my-rules.json` (or set
-`TECHSCAN_RULES`). Detection is static: JavaScript is not executed, so
+Detection is static: JavaScript is not executed, so
 technologies that only show up at runtime with no trace in the HTML, headers or
 script URLs are not detected.
 
@@ -132,31 +131,40 @@ each haystack is scanned once, and only regexes whose literals appear are run.
 once. With the full ~7,700-technology Wappalyzer set, parsing a 512 KB page and
 running detection on it takes about 25 ms.
 
-### Using the Wappalyzer rule set
+### Rule sets
 
-Wappalyzer's own rules have been closed since 2023. The last open version
-is maintained by the community at
-[enthec/webappanalyzer](https://github.com/enthec/webappanalyzer) (GPL-3.0),
-with about 7,700 technologies. To use them:
+The binary ships with two rule sets, chosen with `--rules` (or
+`TECHSCAN_RULES`):
+
+| `--rules` | Technologies | |
+|---|---|---|
+| `bundled` (default) | ~7,700 | [Wappalyzer](https://github.com/enthec/webappanalyzer)-derived rules merged with techscan's own; about 1.7 s to load |
+| `core` | ~300 | Only techscan's own rules (`data/technologies.json`); loads almost instantly |
+| `path/to/rules.json` | any | Your own file |
+
+The bundled set (`data/wappalyzer.json`) is generated from
+[enthec/webappanalyzer](https://github.com/enthec/webappanalyzer), the
+community continuation of Wappalyzer, whose own rules have been closed since
+2023 (GPL-3.0; see [data/README.md](data/README.md) for attribution). To
+refresh it from upstream, or after editing `data/technologies.json`, run:
 
 ```bash
-git clone --depth 1 https://github.com/enthec/webappanalyzer
+scripts/update-rules.sh
 ```
 
-```bash
-techscan import-wappalyzer webappanalyzer -o rules.json
-```
+The script clones upstream and runs `techscan import-wappalyzer`, which can
+also convert any Wappalyzer-format directory:
 
 ```bash
-techscan --rules rules.json crawl example.com
+techscan import-wappalyzer path/to/webappanalyzer -o rules.json
 ```
 
 The importer maps their schema onto techscan's (numeric category ids become
 names, `scriptSrc` becomes `scripts`, `scripts` becomes `inlineJs`). It also
-merges in the built-in rules: technologies they lack are added, and shared ones
-gain techscan's static patterns. That matters because many of their rules lean
-on JavaScript globals, for example Next.js's `__NEXT_DATA__`. It prints a report
-of what was converted and what was dropped:
+merges in techscan's own rules: technologies they lack are added, and shared
+ones gain techscan's static patterns. That matters because many of their rules
+lean on JavaScript globals, for example Next.js's `__NEXT_DATA__`. It prints a
+report:
 
 ```
 Imported 7699 technologies in 109 categories
@@ -172,8 +180,8 @@ Fields that need a real browser or extra lookups (`js`, `xhr`, `dns`,
 them won't show up. That covers about 1,050 technologies, mostly SaaS widgets
 whose only trace is a JavaScript global.
 
-Pass `--rules` to `serve` too, so that categories and technology links match
-what the crawler stored.
+Use the same `--rules` for `crawl` and `serve`, so that categories and
+technology links match what the crawler stored.
 
 ### Searching
 
@@ -216,7 +224,7 @@ Shopify stores tend to pair it with.
 techscan detect <url> [--json]       one-off detection, nothing stored
 techscan technologies [--all]        usage counts across the index
 techscan stats                       index statistics
-techscan import-wappalyzer <dir>     convert Wappalyzer-format rules (see above)
+techscan import-wappalyzer <dir>     convert Wappalyzer-format rules (see Rule sets)
 ```
 
 The database defaults to `./techscan.db` (`--db` or `TECHSCAN_DB` to
@@ -241,4 +249,6 @@ cargo run --release --example bench_detect -- rules.json wordpress.org www.bbc.c
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE).
+GPL-3.0-or-later, see [LICENSE](LICENSE). The bundled fingerprints in
+`data/wappalyzer.json` come from Wappalyzer / webappanalyzer (GPL-3.0); see
+[data/README.md](data/README.md).

@@ -43,8 +43,14 @@ use regex::{Regex, RegexBuilder};
 use scraper::Selector;
 use serde::Deserialize;
 
-/// The default rule set, compiled into the binary.
-pub const DEFAULT_RULES: &str = include_str!("../data/technologies.json");
+/// techscan's own hand-written rules (~300 technologies).
+pub const CORE_RULES: &str = include_str!("../data/technologies.json");
+
+/// The default rule set: the community-maintained Wappalyzer rules
+/// (<https://github.com/enthec/webappanalyzer>, GPL-3.0) converted with
+/// `techscan import-wappalyzer` and merged with [`CORE_RULES`]. Regenerate it
+/// with `scripts/update-rules.sh`; see `data/README.md`.
+pub const BUNDLED_RULES: &str = include_str!("../data/wappalyzer.json");
 
 #[derive(Debug, Deserialize)]
 struct RawRules {
@@ -549,8 +555,23 @@ pub struct RuleSet {
 }
 
 impl RuleSet {
+    /// The bundled Wappalyzer-derived rule set (~7,700 technologies).
     pub fn load_default() -> Result<Self> {
-        Self::from_json(DEFAULT_RULES)
+        Self::from_json(BUNDLED_RULES)
+    }
+
+    /// Only techscan's own rules (~300 technologies): faster to load.
+    pub fn load_core() -> Result<Self> {
+        Self::from_json(CORE_RULES)
+    }
+
+    /// Resolve a `--rules` value: `bundled` (the default), `core`, or a path.
+    pub fn load(spec: Option<&std::path::Path>) -> Result<Self> {
+        match spec.and_then(|p| p.to_str()) {
+            None | Some("bundled") | Some("default") => Self::load_default(),
+            Some("core") => Self::load_core(),
+            Some(_) => Self::load_file(spec.expect("checked")),
+        }
     }
 
     pub fn load_file(path: &std::path::Path) -> Result<Self> {
@@ -697,8 +718,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_rules_compile() {
+    fn bundled_rules_compile() {
         let rules = RuleSet::load_default().unwrap();
+        assert!(
+            rules.technologies.len() > 7000,
+            "{}",
+            rules.technologies.len()
+        );
+        for name in [
+            "WordPress",
+            "Next.js",
+            "Shopify",
+            "Nginx",
+            "Cloudflare",
+            "React",
+        ] {
+            assert!(rules.get(name).is_some(), "{name}");
+        }
+        // Built-in patterns were merged into the shared technologies.
+        assert!(
+            rules
+                .get("next.js")
+                .unwrap()
+                .scripts
+                .iter()
+                .any(|p| p.source == "/_next/static/")
+        );
+    }
+
+    #[test]
+    fn core_rules_compile() {
+        let rules = RuleSet::load_core().unwrap();
         assert!(
             rules.technologies.len() > 100,
             "{}",

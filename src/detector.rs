@@ -592,7 +592,7 @@ mod tests {
     use url::Url;
 
     fn detector() -> Detector {
-        Detector::new(RuleSet::load_default().unwrap())
+        Detector::new(RuleSet::load_core().unwrap())
     }
 
     fn page(url: &str, headers: &[(&str, &str)], html: &str) -> Page {

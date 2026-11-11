@@ -27,3 +27,16 @@ url = "2"
 
 [profile.release]
 lto = "thin"
+
+# Compiling the ~8k bundled regexes is slow in unoptimised builds; optimise
+# the regex engine even in dev/test builds so tests and `cargo run` start fast.
+[profile.dev.package.regex-automata]
+opt-level = 3
+[profile.dev.package.regex-syntax]
+opt-level = 3
+[profile.dev.package.aho-corasick]
+opt-level = 3
+[profile.dev.package.memchr]
+opt-level = 3
+[profile.dev.package.fancy-regex]
+opt-level = 3

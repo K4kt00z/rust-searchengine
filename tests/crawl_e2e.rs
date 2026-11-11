@@ -111,7 +111,8 @@ async fn crawl_and_search() {
         hosts
     };
     assert_eq!(search("tech:wordpress@6.5"), vec![a.clone()]);
-    assert_eq!(search("cat:\"web servers\""), vec![a.clone()]);
+    // (Wappalyzer files Next.js under "Web servers" too, so use a category only Nginx has.)
+    assert_eq!(search("cat:\"reverse proxies\""), vec![a.clone()]);
     // Google Analytics was only on the /about sub page.
     assert_eq!(search("tech:\"google analytics\""), vec![a.clone()]);
     assert_eq!(search("sourdough"), vec![a.clone()]);

@@ -666,7 +666,7 @@ mod tests {
 
     fn setup() -> Db {
         let db = Db::open_in_memory().unwrap();
-        let rules = RuleSet::load_default().unwrap();
+        let rules = RuleSet::load_core().unwrap();
         db.with(|c| sync_rules(c, &rules)).unwrap();
         db.with(|c| {
             store_site(

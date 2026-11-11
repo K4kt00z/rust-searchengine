@@ -601,7 +601,7 @@ mod tests {
                 ..Default::default()
             },
             Arc::new(Detector::new(
-                crate::fingerprints::RuleSet::load_default().unwrap(),
+                crate::fingerprints::RuleSet::load_core().unwrap(),
             )),
             Db::open_in_memory().unwrap(),
         )
