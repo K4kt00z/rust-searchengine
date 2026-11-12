@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use tracing::info;
 
 use techscan::crawler::{self, CrawlConfig, Crawler};
@@ -33,8 +33,12 @@ struct Cli {
     /// Wappalyzer), `core` (techscan's own ~300, faster startup) or a JSON file.
     #[arg(long, global = true, env = "TECHSCAN_RULES")]
     rules: Option<PathBuf>,
+    /// Open the terminal UI: search, browse technologies and run crawls.
+    /// Use alone (`techscan --tui`) or with `crawl` to watch that crawl in it.
+    #[arg(long, global = true)]
+    tui: bool,
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand)]
@@ -145,17 +149,44 @@ fn read_seeds(args: &[String], file: Option<&PathBuf>) -> Result<Vec<url::Url>> 
     raw.iter().map(|s| crawler::parse_seed(s)).collect()
 }
 
+/// Load rules with a note on stderr, since the bundled set takes a moment and
+/// the TUI shows nothing until it is ready.
+fn load_rules_for_tui(spec: Option<&std::path::Path>) -> Result<RuleSet> {
+    eprint!("Loading technology rules…");
+    let rules = RuleSet::load(spec)?;
+    eprint!("\r\x1b[2K");
+    Ok(rules)
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "techscan=info,warn".into()),
-        )
-        .with_target(false)
-        .init();
-
     let cli = Cli::parse();
+    // Log lines would garble the TUI, so it gets no log output.
+    if !cli.tui {
+        tracing_subscriber::fmt()
+            .with_env_filter(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| "techscan=info,warn".into()),
+            )
+            .with_target(false)
+            .init();
+    }
+
+    let Some(command) = cli.command else {
+        if cli.tui {
+            let rules = load_rules_for_tui(cli.rules.as_deref())?;
+            let db = Db::open(&cli.db)?;
+            db.with(|c| db::sync_rules(c, &rules))?;
+            let detector = Arc::new(Detector::new(rules));
+            return techscan::tui::run(db, detector, CrawlConfig::default(), Default::default())
+                .await;
+        }
+        Cli::command().print_help()?;
+        return Ok(());
+    };
+    if cli.tui && !matches!(command, Command::Crawl { .. }) {
+        bail!("--tui works on its own (`techscan --tui`) or with `crawl`");
+    }
 
     // Importing does not need (and must not depend on) a loaded rule set.
     if let Command::ImportWappalyzer {
@@ -163,7 +194,7 @@ async fn main() -> Result<()> {
         output,
         no_builtin,
         json,
-    } = &cli.command
+    } = &command
     {
         let started = std::time::Instant::now();
         let (doc, report) = techscan::wappalyzer::import(dir, !no_builtin)?;
@@ -227,9 +258,13 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    let rules = RuleSet::load(cli.rules.as_deref())?;
+    let rules = if cli.tui {
+        load_rules_for_tui(cli.rules.as_deref())?
+    } else {
+        RuleSet::load(cli.rules.as_deref())?
+    };
 
-    match cli.command {
+    match command {
         Command::Crawl {
             seeds,
             seeds_file,
@@ -263,12 +298,20 @@ async fn main() -> Result<()> {
                 deny_domains,
                 ..Default::default()
             };
+            let seeds = read_seeds(&seeds, seeds_file.as_ref())?;
+            if cli.tui {
+                let startup = techscan::tui::Startup {
+                    seeds,
+                    start_crawl: true,
+                };
+                return techscan::tui::run(db, Arc::new(Detector::new(rules)), config, startup)
+                    .await;
+            }
             let crawler = Arc::new(Crawler::new(
                 config,
                 Arc::new(Detector::new(rules)),
                 db.clone(),
             )?);
-            let seeds = read_seeds(&seeds, seeds_file.as_ref())?;
             if !seeds.is_empty() {
                 let n = crawler.add_seeds(&seeds).await?;
                 info!("queued {n} seed site(s)");

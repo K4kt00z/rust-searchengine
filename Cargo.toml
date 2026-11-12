@@ -12,6 +12,7 @@ axum = "0.8"
 clap = { version = "4", features = ["derive", "env"] }
 fancy-regex = "0.20.1"
 futures-util = "0.3"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm", "layout-cache", "underline-color"] }
 regex = "1"
 regex-syntax = "0.8.11"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "gzip", "brotli", "deflate", "http2", "charset", "stream"] }
@@ -23,6 +24,7 @@ texting_robots = "0.2"
 tokio = { version = "1", features = ["full"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-width = "0.2.3"
 url = "2"
 
 [profile.release]

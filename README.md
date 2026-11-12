@@ -35,6 +35,12 @@ cargo build --release
 ./target/release/techscan search 'tech:wordpress@6 -tech:jquery'
 ```
 
+Or do everything from the terminal UI:
+
+```bash
+./target/release/techscan --tui
+```
+
 ## How it works
 
 | Piece | File | What it does |
@@ -47,6 +53,7 @@ cargo build --release
 | Index | `src/db.rs` | SQLite: sites, technologies, categories, FTS5 full-text index, crawl frontier |
 | Query language | `src/search.rs` | `tech:`, `cat:`, `site:`, `lang:`, negation, free text |
 | Web UI + API | `src/web.rs` | axum server with faceted search UI and JSON endpoints |
+| Terminal UI | `src/tui/` | ratatui app: search, technologies, crawl control |
 
 ### Crawling
 
@@ -217,6 +224,25 @@ Shopify stores tend to pair it with.
 | `/api/sites/{host}` | One site as JSON |
 | `/api/technologies[?all=true]` | Technology usage counts |
 | `/api/stats` | Index statistics |
+
+### Terminal UI
+
+`techscan --tui` opens a full-screen terminal app with three tabs:
+
+- **1 Search**: search as you type, with technology and category facets (Enter
+  adds or removes one as a filter, `-` excludes it), paged results with
+  colour-coded technologies, and a details pane showing each technology's
+  version, categories, confidence and evidence.
+- **2 Technologies**: every technology in the index with site counts and share.
+  Filter with `/`, and press Enter to search for sites using one.
+- **3 Crawl**: type sites to crawl and press Enter. The crawl runs in the
+  background with a live log while you keep searching. `r` resumes the queue
+  and `s` stops gracefully.
+
+Press `?` for all key bindings. `techscan crawl <seeds> [options] --tui` opens
+the TUI with that crawl already running and its settings applied. The usual
+`--db` and `--rules` options work too, e.g. `techscan --rules core --tui`
+starts instantly.
 
 ### Other commands
 

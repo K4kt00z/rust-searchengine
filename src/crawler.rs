@@ -96,6 +96,24 @@ pub struct CrawlSummary {
     pub sites_discovered: usize,
 }
 
+/// Progress notifications for front ends (see [`Crawler::with_events`]).
+#[derive(Debug, Clone)]
+pub enum CrawlEvent {
+    /// A site was crawled and stored.
+    Crawled {
+        origin: String,
+        pages: usize,
+        /// Detected technologies, `Name version` when a version is known.
+        technologies: Vec<String>,
+        /// New sites added to the frontier from this one.
+        discovered: usize,
+    },
+    /// A site could not be crawled (the error is stored with it).
+    Failed { origin: String, error: String },
+    /// A site was skipped, e.g. it redirects to an already crawled origin.
+    Skipped { origin: String, reason: String },
+}
+
 pub struct Crawler {
     config: CrawlConfig,
     client: reqwest::Client,
@@ -103,6 +121,7 @@ pub struct Crawler {
     db: Db,
     shutdown: Arc<AtomicBool>,
     stats: Stats,
+    events: Option<tokio::sync::mpsc::UnboundedSender<CrawlEvent>>,
 }
 
 #[derive(Default)]
@@ -162,7 +181,30 @@ impl Crawler {
             db,
             shutdown: Arc::new(AtomicBool::new(false)),
             stats: Stats::default(),
+            events: None,
         })
+    }
+
+    /// Send a [`CrawlEvent`] for every site to `tx`.
+    pub fn with_events(mut self, tx: tokio::sync::mpsc::UnboundedSender<CrawlEvent>) -> Self {
+        self.events = Some(tx);
+        self
+    }
+
+    fn emit(&self, event: CrawlEvent) {
+        if let Some(tx) = &self.events {
+            let _ = tx.send(event);
+        }
+    }
+
+    /// Counters for this crawler so far.
+    pub fn summary(&self) -> CrawlSummary {
+        CrawlSummary {
+            sites_crawled: self.stats.crawled.load(Ordering::Relaxed),
+            sites_failed: self.stats.failed.load(Ordering::Relaxed),
+            pages_fetched: self.stats.pages.load(Ordering::Relaxed),
+            sites_discovered: self.stats.discovered.load(Ordering::Relaxed),
+        }
     }
 
     /// A flag that, once set, makes workers stop after their current site.
@@ -205,57 +247,67 @@ impl Crawler {
         if reset > 0 {
             info!("resuming: {reset} interrupted site(s) returned to the queue");
         }
-        let claimed = Arc::new(AtomicUsize::new(0));
+        // Number of sites started; checking it against max_sites and claiming
+        // the next site happen under one lock, so idle workers polling for work
+        // never count against the limit.
+        let started = Arc::new(tokio::sync::Mutex::new(0usize));
         let active = Arc::new(AtomicUsize::new(0));
         let mut workers = Vec::new();
         for id in 0..self.config.concurrency.max(1) {
             let this = self.clone();
-            let claimed = claimed.clone();
+            let started = started.clone();
             let active = active.clone();
             workers.push(tokio::spawn(async move {
-                this.worker(id, claimed, active).await
+                this.worker(id, started, active).await
             }));
         }
         for w in workers {
             w.await??;
         }
-        Ok(CrawlSummary {
-            sites_crawled: self.stats.crawled.load(Ordering::Relaxed),
-            sites_failed: self.stats.failed.load(Ordering::Relaxed),
-            pages_fetched: self.stats.pages.load(Ordering::Relaxed),
-            sites_discovered: self.stats.discovered.load(Ordering::Relaxed),
-        })
+        Ok(self.summary())
     }
 
     async fn worker(
         &self,
         id: usize,
-        claimed: Arc<AtomicUsize>,
+        started: Arc<tokio::sync::Mutex<usize>>,
         active: Arc<AtomicUsize>,
     ) -> Result<()> {
         loop {
             if self.shutdown.load(Ordering::Relaxed) {
                 return Ok(());
             }
-            // Reserve a slot against max_sites before claiming.
-            let n = claimed.fetch_add(1, Ordering::SeqCst);
-            if self.config.max_sites.is_some_and(|max| n >= max) {
-                return Ok(());
-            }
+            // Count as active before claiming, so that another worker seeing an
+            // empty queue does not conclude the crawl is over while we may be
+            // about to add to it.
             active.fetch_add(1, Ordering::SeqCst);
-            let job = self.db.call(db::claim_next).await?;
+            let job = {
+                let mut started = started.lock().await;
+                if self.config.max_sites.is_some_and(|max| *started >= max) {
+                    active.fetch_sub(1, Ordering::SeqCst);
+                    return Ok(());
+                }
+                let job = self.db.call(db::claim_next).await?;
+                if job.is_some() {
+                    *started += 1;
+                }
+                job
+            };
             match job {
                 Some((origin, url, depth)) => {
                     debug!(worker = id, %origin, "claimed");
                     if let Err(e) = self.crawl_site(&origin, &url, depth).await {
                         warn!(%origin, "crawl failed: {e:#}");
+                        self.emit(CrawlEvent::Failed {
+                            origin: origin.clone(),
+                            error: format!("{e:#}"),
+                        });
                     }
                     let o = origin.clone();
                     self.db.call(move |c| db::finish_frontier(c, &o)).await?;
                     active.fetch_sub(1, Ordering::SeqCst);
                 }
                 None => {
-                    claimed.fetch_sub(1, Ordering::SeqCst);
                     let still_active = active.fetch_sub(1, Ordering::SeqCst) - 1;
                     if still_active == 0 {
                         // Nobody is crawling, so nobody can add work: done.
@@ -300,6 +352,10 @@ impl Crawler {
             let r = record.clone();
             self.db.call(move |c| db::store_site(c, &r)).await?;
             info!("{origin}: disallowed by robots.txt");
+            self.emit(CrawlEvent::Failed {
+                origin: origin.to_string(),
+                error: "disallowed by robots.txt".into(),
+            });
             return Ok(());
         }
 
@@ -312,6 +368,10 @@ impl Crawler {
                 let r = record.clone();
                 self.db.call(move |c| db::store_site(c, &r)).await?;
                 info!("{origin}: error: {e:#}");
+                self.emit(CrawlEvent::Failed {
+                    origin: origin.to_string(),
+                    error: format!("{e:#}"),
+                });
                 return Ok(());
             }
         };
@@ -329,6 +389,10 @@ impl Crawler {
                 .await?;
             if !ours {
                 info!("{origin}: redirects to {final_origin}, which is already crawled");
+                self.emit(CrawlEvent::Skipped {
+                    origin: origin.to_string(),
+                    reason: format!("redirects to {final_origin}, which is already crawled"),
+                });
                 return Ok(());
             }
         }
@@ -445,6 +509,8 @@ impl Crawler {
         }
 
         let origin_owned = origin.to_string();
+        let crawled_origin = record.origin.clone();
+        let page_count = pages.len();
         let r = record;
         let added = self
             .db
@@ -457,6 +523,12 @@ impl Crawler {
             })
             .await?;
         self.stats.discovered.fetch_add(added, Ordering::Relaxed);
+        self.emit(CrawlEvent::Crawled {
+            origin: crawled_origin,
+            pages: page_count,
+            technologies: summary,
+            discovered: added,
+        });
         Ok(())
     }
 

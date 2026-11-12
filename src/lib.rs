@@ -8,5 +8,6 @@ pub mod detector;
 pub mod fingerprints;
 pub mod page;
 pub mod search;
+pub mod tui;
 pub mod wappalyzer;
 pub mod web;

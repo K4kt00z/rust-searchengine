@@ -201,3 +201,84 @@ async fn web_ui_and_api() {
     // A malformed FTS query is reported, not a crash.
     assert_eq!(get("/?q=%22unbalanced").await.0, 200);
 }
+
+/// Regression: idle workers polling an empty queue must not use up
+/// `max_sites` (with a small limit the crawl used to stop after one site).
+#[tokio::test]
+async fn max_sites_is_exact_and_events_are_sent() {
+    use std::sync::{Arc as StdArc, OnceLock};
+    // Four sites in a chain: site i links to site i+1.
+    let bases: StdArc<OnceLock<Vec<String>>> = StdArc::new(OnceLock::new());
+    let mut listeners = Vec::new();
+    for _ in 0..4 {
+        listeners.push(tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap());
+    }
+    let urls: Vec<String> = listeners
+        .iter()
+        .map(|l| format!("http://{}", l.local_addr().unwrap()))
+        .collect();
+    bases.set(urls.clone()).unwrap();
+    for (i, listener) in listeners.into_iter().enumerate() {
+        let bases = bases.clone();
+        let app = Router::new().route(
+            "/",
+            get(move || {
+                let next = bases.get().unwrap().get(i + 1).cloned().unwrap_or_default();
+                async move {
+                    (
+                        [(header::CONTENT_TYPE, "text/html")],
+                        format!(r#"<html><head><title>Site {i}</title></head><body><a href="{next}/">next</a></body></html>"#),
+                    )
+                }
+            }),
+        );
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    }
+
+    let db = Db::open_in_memory().unwrap();
+    let rules = RuleSet::load_core().unwrap();
+    db.with(|c| db::sync_rules(c, &rules)).unwrap();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let crawler = Arc::new(
+        Crawler::new(
+            CrawlConfig {
+                concurrency: 8,
+                max_sites: Some(3),
+                max_depth: 10,
+                pages_per_site: 1,
+                delay: Duration::from_millis(1),
+                ..Default::default()
+            },
+            Arc::new(Detector::new(rules)),
+            db.clone(),
+        )
+        .unwrap()
+        .with_events(tx),
+    );
+    crawler
+        .add_seeds(&[parse_seed(&urls[0]).unwrap()])
+        .await
+        .unwrap();
+    let summary = tokio::time::timeout(Duration::from_secs(30), crawler.clone().run())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(summary.sites_crawled, 3, "{summary:?}");
+    assert_eq!(
+        db.with(db::pending_count).unwrap(),
+        1,
+        "the fourth site stays queued"
+    );
+
+    let mut crawled = Vec::new();
+    while let Ok(ev) = rx.try_recv() {
+        if let techscan::crawler::CrawlEvent::Crawled {
+            origin, discovered, ..
+        } = ev
+        {
+            assert_eq!(discovered, 1);
+            crawled.push(origin);
+        }
+    }
+    assert_eq!(crawled, urls[..3].to_vec());
+}
