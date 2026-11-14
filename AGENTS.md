@@ -19,6 +19,7 @@ TLS library are compiled from source.
 | `cargo fmt` | Formats the code |
 | `cargo run -- --rules core --tui` | Runs the TUI; the `core` rule set loads instantly |
 | `cargo run --release --example bench_detect -- data/wappalyzer.json wordpress.org` | Measures detection speed (needs network) |
+| `cargo run --example lint_rules -- data/technologies.json [Name…]` | Validates rules and shows what the prefilter keys on (should report no problems) |
 
 Before you finish a change, make sure `cargo fmt`, `cargo clippy --all-targets`
 and `cargo test` are all clean.
@@ -50,6 +51,11 @@ the external sites it links to.
 
 ## Fingerprint rules
 
+For the full step-by-step workflow (gathering evidence, writing, linting,
+testing, pinned regeneration, verifying), follow
+`.claude/skills/add-detection-rule/SKILL.md`. Claude Code loads it
+automatically as the `add-detection-rule` skill. The essentials:
+
 - Add or fix a technology in `data/technologies.json`. Then run
   `scripts/update-rules.sh`, because the bundled file embeds those rules. The
   script clones upstream from GitHub, so it needs network.
@@ -61,6 +67,9 @@ the external sites it links to.
   warnings.
 - Detection is static: no JavaScript runs. Prefer signals that exist in the
   raw response, such as script URLs, meta tags, headers and markup.
+- Regenerate pinned to the upstream commit recorded in the file's `$comment`
+  (`scripts/update-rules.sh <commit>`), so the diff only contains your change.
+  Bump upstream in a separate commit.
 - `data/wappalyzer.json` must stay reproducible from the script. Running it
   twice against the same upstream commit gives byte-identical output, so
   don't add anything nondeterministic to the importer.
@@ -73,7 +82,13 @@ the external sites it links to.
   runs only the regexes whose literals appeared. Don't add per-pattern loops
   over big haystacks. `dom` rules are prefiltered the same way by `DomIndex`.
   After touching the detector, check speed with `bench_detect`: a 512 KB page
-  with the bundled set should take about 25 ms.
+  with the bundled set should take about 25 ms. Prefilters may only skip work,
+  never matches. Check that against real saved pages with
+  `TECHSCAN_PAGES=<dir of .html files> cargo test --release prefilter_is_sound -- --ignored`.
+- **HTML size limits.** `Page::html` holds the whole document and feeds the
+  DOM and the `dom` prefilter. Only regex `html` patterns are limited, to
+  `Page::html_for_patterns()` (the first 512 KB). Keep the DOM and its
+  prefilter reading the same text.
 - **Parse once.** Reuse the `Html` from `Page::parse`. Don't parse the page
   again inside the detector.
 - **Database access.** In async code, go through `Db::call`, which runs on the

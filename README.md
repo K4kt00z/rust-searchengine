@@ -267,6 +267,22 @@ fake sites locally, a WordPress blog and a Next.js app, then checks that the
 link between them is followed, `robots.txt` is honoured, sub-page detections
 are merged and every query form returns the right sites.
 
+To add or fix detection rules, follow `.claude/skills/add-detection-rule/SKILL.md`.
+It is written for Claude Code but reads fine as a checklist. It uses two
+helper commands. `lint_rules` validates rules and shows which literals each
+pattern's prefilter keys on:
+
+```bash
+cargo run --example lint_rules -- data/technologies.json Astro
+```
+
+`prefilter_is_sound` checks, on saved real pages, that the prefilters never
+skip a pattern that matches:
+
+```bash
+TECHSCAN_PAGES=dir/with/html/files cargo test --release prefilter_is_sound -- --ignored
+```
+
 To benchmark detection speed for a rule set against live pages:
 
 ```bash
