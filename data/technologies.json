@@ -1055,15 +1055,6 @@
         "connect\\.facebook\\.net/[\\w_]+/fbevents\\.js"
       ]
     },
-    "FastAPI": {
-      "cats": [
-        "Web frameworks"
-      ],
-      "website": "https://fastapi.tiangolo.com",
-      "implies": [
-        "Python"
-      ]
-    },
     "Fastly": {
       "cats": [
         "CDN"
@@ -1194,15 +1185,6 @@
       ],
       "implies": [
         "Node.js"
-      ]
-    },
-    "Gin": {
-      "cats": [
-        "Web frameworks"
-      ],
-      "website": "https://gin-gonic.com",
-      "implies": [
-        "Go"
       ]
     },
     "Giscus": {

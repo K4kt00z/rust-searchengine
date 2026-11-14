@@ -29397,15 +29397,6 @@
       ],
       "website": "https://gijgo.com"
     },
-    "Gin": {
-      "cats": [
-        "Web frameworks"
-      ],
-      "implies": [
-        "Go"
-      ],
-      "website": "https://gin-gonic.com"
-    },
     "Giosg": {
       "cats": [
         "Live chat"

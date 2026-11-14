@@ -89,7 +89,7 @@ impl Field {
 
     fn haystacks(self, page: &Page) -> Vec<&str> {
         match self {
-            Field::Html => vec![&page.html],
+            Field::Html => vec![page.html_for_patterns()],
             Field::InlineJs => vec![&page.inline_js],
             Field::Text => vec![&page.text],
             Field::Css => vec![&page.inline_css],
@@ -103,39 +103,118 @@ type PatternRef = (usize, usize);
 
 /// Lower-cased ASCII literals, one of which occurs in every match of `regex`;
 /// `None` when no useful set can be derived (the regex must always run).
+///
+/// Candidates come from the start and end of the whole regex and of every
+/// part that each match must contain (concatenation members, capture groups,
+/// `+` repetitions). So for `<[^>]+\sng-version="(\d+)"` the literal
+/// `ng-version="` is found, not just the useless prefix `<`.
 pub fn required_literals(regex: &str) -> Option<Vec<String>> {
     use regex_syntax::hir::literal::{ExtractKind, Extractor};
+    use regex_syntax::hir::{Hir, HirKind};
+
+    /// Sub-expressions that every match of `h` must contain a match of.
+    fn required_parts<'h>(h: &'h Hir, out: &mut Vec<&'h Hir>) {
+        match h.kind() {
+            HirKind::Concat(children) => {
+                for c in children {
+                    out.push(c);
+                    required_parts(c, out);
+                }
+            }
+            HirKind::Capture(c) => {
+                out.push(&c.sub);
+                required_parts(&c.sub, out);
+            }
+            HirKind::Repetition(r) if r.min >= 1 => {
+                out.push(&r.sub);
+                required_parts(&r.sub, out);
+            }
+            _ => {}
+        }
+    }
+
     let hir = regex_syntax::ParserBuilder::new()
         .build()
         .parse(regex)
         .ok()?;
+    let mut candidates = vec![&hir];
+    required_parts(&hir, &mut candidates);
+
+    // Fragments found on nearly every page make useless filters: a literal
+    // contained in one of them counts as zero length.
+    const UBIQUITOUS: &[&str] = &[
+        "<script type=\"text/javascript\"",
+        "<link rel=\"stylesheet\"",
+        "content=\"",
+        "class=\"",
+        "class='",
+        "href=\"",
+        "href='",
+        "src=\"",
+        "src='",
+        "style=\"",
+        "type=\"",
+        "name=\"",
+        "rel=\"",
+        "id=\"",
+        "<script",
+        "<iframe",
+        "<input",
+        "<style",
+        "<html",
+        "<head",
+        "<body",
+        "<meta",
+        "<link",
+        "<span",
+        "<div",
+        "<img",
+        "</script>",
+        "data-",
+        "https://",
+        "http://",
+        ".min.js",
+        ".css",
+        ".js",
+        "/js/",
+        "/css/",
+    ];
+    let effective_len = |l: &String| {
+        if UBIQUITOUS.iter().any(|u| u.contains(l.as_str())) {
+            0
+        } else {
+            l.len()
+        }
+    };
+    let score = |v: &Vec<String>| v.iter().map(effective_len).min().unwrap_or(0);
     let mut best: Option<Vec<String>> = None;
-    for kind in [ExtractKind::Prefix, ExtractKind::Suffix] {
-        let seq = Extractor::new().kind(kind).extract(&hir);
-        let Some(lits) = seq.literals() else { continue };
-        if lits.is_empty() {
-            continue;
-        }
-        let mut out = Vec::with_capacity(lits.len());
-        for l in lits {
-            let Ok(text) = std::str::from_utf8(l.as_bytes()) else {
-                return None;
-            };
-            if text.is_empty() || !text.is_ascii() {
-                out.clear();
-                break;
+    for part in candidates {
+        for kind in [ExtractKind::Prefix, ExtractKind::Suffix] {
+            let seq = Extractor::new().kind(kind).extract(part);
+            let Some(lits) = seq.literals() else { continue };
+            let mut out = Vec::with_capacity(lits.len());
+            for l in lits {
+                match std::str::from_utf8(l.as_bytes()) {
+                    Ok(text) if !text.is_empty() && text.is_ascii() => {
+                        out.push(text.to_ascii_lowercase())
+                    }
+                    // An empty literal means "matches anywhere"; non-ASCII
+                    // would need Unicode case folding: unusable either way.
+                    _ => {
+                        out.clear();
+                        break;
+                    }
+                }
             }
-            out.push(text.to_ascii_lowercase());
-        }
-        if out.is_empty() {
-            continue;
-        }
-        out.sort();
-        out.dedup();
-        // Prefer the set whose shortest literal is longest (fewer false hits).
-        let score = |v: &Vec<String>| v.iter().map(String::len).min().unwrap_or(0);
-        if best.as_ref().is_none_or(|b| score(&out) > score(b)) {
-            best = Some(out);
+            if out.is_empty() {
+                continue;
+            }
+            out.sort();
+            out.dedup();
+            // Prefer the set whose shortest literal is longest (fewer false hits).
+            if best.as_ref().is_none_or(|b| score(&out) > score(b)) {
+                best = Some(out);
+            }
         }
     }
     best
@@ -727,8 +806,110 @@ mod tests {
             required_literals(r"[^/]*\.Next\.js$").unwrap(),
             vec![".next.js"]
         );
+        // Literals in the middle of a pattern are found too.
+        assert_eq!(
+            required_literals(r#"<[^>]+\sng-version="([\d.]+)""#).unwrap(),
+            vec!["ng-version=\""]
+        );
+        assert_eq!(
+            required_literals(r#"<[^>]+class="[^"]*\bchakra-[a-z]"#).unwrap(),
+            vec!["chakra-"]
+        );
+        // An optional part is never required on its own.
+        assert_eq!(
+            required_literals(r"<x(?:-longoptionalpart)?").unwrap(),
+            vec!["<x", "<x-longoptionalpart"]
+        );
         assert!(required_literals(r".*").is_none());
         assert!(required_literals(r"(?:foo)?").is_none());
+    }
+
+    #[test]
+    fn dom_rules_see_past_the_html_pattern_limit() {
+        // Large pages put framework data scripts at the very end: the dom
+        // prefilter must scan the whole document the DOM was built from.
+        let rules = RuleSet::from_json(
+            r#"{"technologies": {"Late": {"cats": ["Widgets"], "dom": ["script#late-marker"]}}}"#,
+        )
+        .unwrap();
+        let html = format!(
+            "<html><body><p>{}</p><script id=\"late-marker\">x</script></body></html>",
+            "filler ".repeat(100_000)
+        );
+        let p = page("https://big.example/", &[], &html);
+        assert!(p.html_for_patterns().len() < p.html.len());
+        assert_eq!(names(&Detector::new(rules).detect(&p)), ["Late"]);
+    }
+
+    /// The prefilters may only skip work, never matches: every pattern and
+    /// selector that matches a page must be among the candidates. Run it on
+    /// real pages saved as `*.html` files in a directory:
+    ///
+    /// `TECHSCAN_PAGES=dir cargo test --release prefilter_is_sound -- --ignored`
+    #[test]
+    #[ignore = "needs saved pages in $TECHSCAN_PAGES"]
+    fn prefilter_is_sound() {
+        let dir = std::env::var("TECHSCAN_PAGES")
+            .expect("set TECHSCAN_PAGES to a directory of .html files");
+        let rules = RuleSet::load_default().unwrap();
+        let det = Detector::new(rules);
+        let mut violations = Vec::new();
+        let mut checked = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|e| e != "html") {
+                continue;
+            }
+            let body = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+            let (page, doc) = Page::parse(
+                Url::parse("https://saved.example/").unwrap(),
+                200,
+                HashMap::new(),
+                &body,
+            );
+            for idx in &det.indexes {
+                for hay in idx.field.haystacks(&page) {
+                    let candidates: std::collections::HashSet<PatternRef> =
+                        idx.candidates(hay).into_iter().collect();
+                    for &(ti, pi) in &idx.refs {
+                        let tech = &det.rules.technologies[ti];
+                        let p = &idx.field.patterns(tech)[pi];
+                        checked += 1;
+                        if p.is_match(hay) && !candidates.contains(&(ti, pi)) {
+                            violations.push(format!(
+                                "{}: {} {:?} ({})",
+                                path.display(),
+                                tech.name,
+                                p.source,
+                                idx.field.evidence()
+                            ));
+                        }
+                    }
+                }
+            }
+            let found = det.dom_index.scan(&page.html);
+            for (ti, tech) in det.rules.technologies.iter().enumerate() {
+                for (ri, rule) in tech.dom.iter().enumerate() {
+                    checked += 1;
+                    if doc.select(&rule.selector).next().is_some()
+                        && !det.dom_index.may_match(ti, ri, &found)
+                    {
+                        violations.push(format!(
+                            "{}: {} dom rule #{ri}",
+                            path.display(),
+                            tech.name
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(checked > 0, "no .html files in {dir}");
+        assert!(
+            violations.is_empty(),
+            "{} prefilter misses:\n{}",
+            violations.len(),
+            violations.join("\n")
+        );
     }
 
     #[test]

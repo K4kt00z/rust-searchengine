@@ -23,7 +23,8 @@ pub struct Page {
     pub headers: HashMap<String, Vec<String>>,
     /// Cookie (name, value) pairs from `Set-Cookie`.
     pub cookies: Vec<(String, String)>,
-    /// Raw HTML (truncated for pattern matching).
+    /// The full HTML (as read, up to the crawler's body limit). Regex `html`
+    /// patterns see only [`Page::html_for_patterns`].
     pub html: String,
     pub title: String,
     pub description: String,
@@ -57,6 +58,18 @@ sel!(SEL_BODY, "body");
 sel!(SEL_STYLE, "style");
 
 impl Page {
+    /// The start of the HTML that regex `html` patterns run against. The
+    /// full document is still used for the DOM and `dom` rules, so elements
+    /// past this point (e.g. a framework's data `<script>` at the end of a
+    /// large page) are not missed.
+    pub fn html_for_patterns(&self) -> &str {
+        let mut cut = self.html.len().min(MAX_HTML_FOR_PATTERNS);
+        while !self.html.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        &self.html[..cut]
+    }
+
     /// Build a page from response parts. This is CPU bound and synchronous; the
     /// parsed DOM is dropped before returning so the result is `Send`.
     pub fn from_parts(
@@ -196,8 +209,7 @@ impl Page {
             })
             .unwrap_or_default();
 
-        let mut html = body.to_string();
-        truncate_at_char(&mut html, MAX_HTML_FOR_PATTERNS);
+        let html = body.to_string();
 
         let page = Page {
             url,
