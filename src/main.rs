@@ -258,10 +258,14 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    let rules = if cli.tui {
-        load_rules_for_tui(cli.rules.as_deref())?
-    } else {
-        RuleSet::load(cli.rules.as_deref())?
+    // Loaded only by the commands that need it: compiling the bundled set
+    // takes a while, and `search`/`stats` only read the index.
+    let load_rules = || {
+        if cli.tui {
+            load_rules_for_tui(cli.rules.as_deref())
+        } else {
+            RuleSet::load(cli.rules.as_deref())
+        }
     };
 
     match command {
@@ -281,6 +285,7 @@ async fn main() -> Result<()> {
             ignore_robots,
             user_agent,
         } => {
+            let rules = load_rules()?;
             let db = Db::open(&cli.db)?;
             db.with(|c| db::sync_rules(c, &rules))?;
             let config = CrawlConfig {
@@ -345,6 +350,7 @@ async fn main() -> Result<()> {
 
         Command::Detect { url, json } => {
             let url = crawler::parse_seed(&url)?;
+            let rules = load_rules()?;
             let config = CrawlConfig::default();
             let crawler = Crawler::new(
                 config,
@@ -414,6 +420,7 @@ async fn main() -> Result<()> {
         }
 
         Command::Technologies { all, json } => {
+            let rules = load_rules()?;
             let db = Db::open(&cli.db)?;
             db.with(|c| db::sync_rules(c, &rules))?;
             let techs = db.with(|c| db::technology_counts(c, all))?;
@@ -435,6 +442,7 @@ async fn main() -> Result<()> {
         Command::ImportWappalyzer { .. } => unreachable!("handled above"),
 
         Command::Serve { addr } => {
+            let rules = load_rules()?;
             let db = Db::open(&cli.db)?;
             db.with(|c| db::sync_rules(c, &rules))?;
             techscan::web::serve(db, addr).await?;
