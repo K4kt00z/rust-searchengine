@@ -63,8 +63,9 @@ each site the crawler:
 1. fetches `robots.txt` and honours `Disallow` and `Crawl-delay`;
 2. fetches the start page plus a few short same-site links (`--pages-per-site`,
    default 3), one at a time with a delay between them (`--delay-ms`);
-3. runs detection on every page and merges the results (e.g. analytics that
-   only load on `/about` still count);
+3. runs detection on every page and combines the results (e.g. analytics that
+   only load on `/about` still count, and a plugin seen on `/blog` can satisfy
+   a `requires` on a CMS only identified on `/`);
 4. stores the site, its technologies and its text in the index;
 5. adds the external sites it links to into the frontier, up to `--max-depth`
    hops from the seeds and `--max-links-per-site` per page.

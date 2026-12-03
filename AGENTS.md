@@ -43,11 +43,13 @@ and `cargo test` are all clean.
 | `scripts/update-rules.sh` | Regenerates `data/wappalyzer.json` from upstream plus `technologies.json` |
 | `tests/crawl_e2e.rs` | End-to-end tests against local axum servers, plus the web UI and API |
 
-How a site gets crawled: `Crawler::crawl_site` calls `fetch_and_detect` for
+How a site gets crawled: `Crawler::crawl_site` calls `fetch_and_scan` for
 each page. That function parses the HTML once with `Page::parse` and passes the
-DOM to `Detector::detect_with_doc`. The per-page results are combined with
-`detector::merge`, then `db::store_site` saves the site and `db::enqueue` queues
-the external sites it links to.
+DOM to `Detector::scan_with_doc`, which returns the page's direct matches
+(`PageHits`). `Detector::detect_site` then combines all pages and resolves
+`implies`, `requires` and `excludes` once for the whole site, so they can span
+pages. Finally `db::store_site` saves the site and `db::enqueue` queues the
+external sites it links to.
 
 ## Fingerprint rules
 

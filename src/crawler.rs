@@ -25,7 +25,7 @@ use tracing::{debug, info, warn};
 use url::Url;
 
 use crate::db::{self, Db, SiteRecord};
-use crate::detector::{self, Detection, Detector};
+use crate::detector::{Detection, Detector, PageHits};
 use crate::page::{Page, decode_html, truncate_at_char};
 
 pub const DEFAULT_USER_AGENT: &str = concat!(
@@ -345,7 +345,7 @@ impl Crawler {
         }
 
         // --- start page -----------------------------------------------------
-        let first = match self.fetch_and_detect(&start).await {
+        let first = match self.fetch_and_scan(&start).await {
             Ok(p) => p,
             Err(e) => return self.store_failed(record, format!("{e:#}")).await,
         };
@@ -398,23 +398,23 @@ impl Crawler {
         // An error page (often a CDN or WAF block) is fingerprinted from what
         // it sent, but not crawled further: its links are not the site's.
         if first.0.status >= 400 {
-            let (page, detections) = first;
+            let (page, hits) = first;
             record.final_url = Some(page.url.to_string());
             record.status = Some(page.status);
             record.title = page.title;
             record.description = page.description;
             record.language = page.language;
             record.pages_crawled = 1;
-            record.technologies = detections;
+            record.technologies = self.detector.detect_site([hits]);
             self.stats.pages.fetch_add(1, Ordering::Relaxed);
             return self
                 .store_failed(record, format!("HTTP {}", page.status))
                 .await;
         }
 
-        let (first_page, first_detections) = first;
+        let (first_page, first_hits) = first;
         let mut pages = vec![first_page];
-        let mut detections = vec![first_detections];
+        let mut hits = vec![first_hits];
 
         // --- a few more same-site pages ---------------------------------------
         let mut seen: HashSet<String> = pages.iter().map(|p| p.url.to_string()).collect();
@@ -442,7 +442,7 @@ impl Crawler {
                 continue;
             }
             tokio::time::sleep(delay).await;
-            match self.fetch_and_detect(&url).await {
+            match self.fetch_and_scan(&url).await {
                 // Skip error pages, and pages that redirected off the site or
                 // to a path robots.txt disallows.
                 Ok((p, _)) if p.status >= 400 => debug!(%url, "subpage: HTTP {}", p.status),
@@ -451,12 +451,14 @@ impl Crawler {
                 }
                 Ok((p, d)) => {
                     pages.push(p);
-                    detections.push(d);
+                    hits.push(d);
                 }
                 Err(e) => debug!(%url, "subpage failed: {e:#}"),
             }
         }
-        let detections = detector::merge(detections);
+        // Resolved over all pages at once, so a `requires` can be met by
+        // another page of the site.
+        let detections = self.detector.detect_site(hits);
 
         let home = &pages[0];
         record.final_url = Some(home.url.to_string());
@@ -591,12 +593,19 @@ impl Crawler {
     /// Fetch a URL, parse it and detect its technologies. The HTML is parsed
     /// once and shared between page extraction and `dom` rules.
     pub async fn fetch_and_detect(&self, url: &Url) -> Result<(Page, Vec<Detection>)> {
+        let (page, hits) = self.fetch_and_scan(url).await?;
+        Ok((page, self.detector.detect_site([hits])))
+    }
+
+    /// Fetch and parse a URL and match it against the rules, leaving
+    /// `implies`/`requires`/`excludes` to be resolved for the whole site.
+    async fn fetch_and_scan(&self, url: &Url) -> Result<(Page, PageHits)> {
         let (final_url, status, headers, body) = self.fetch_raw(url).await?;
         let detector = self.detector.clone();
         tokio::task::spawn_blocking(move || {
             let (page, doc) = Page::parse(final_url, status, headers, &body);
-            let detections = detector.detect_with_doc(&page, &doc);
-            (page, detections)
+            let hits = detector.scan_with_doc(&page, &doc);
+            (page, hits)
         })
         .await
         .context("parsing page")

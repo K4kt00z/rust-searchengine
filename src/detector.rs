@@ -32,6 +32,19 @@ struct Hit {
 }
 
 impl Hit {
+    /// Combine what another page found for the same technology.
+    fn merge(&mut self, other: Hit) {
+        self.confidence = self.confidence.max(other.confidence);
+        if other.version.len() > self.version.len() {
+            self.version = other.version;
+        }
+        for e in other.evidence {
+            if !self.evidence.contains(&e) && self.evidence.len() < 6 {
+                self.evidence.push(e);
+            }
+        }
+    }
+
     fn add(&mut self, p: &Pattern, version: String, evidence: String) {
         self.confidence += p.confidence as u32;
         if version.len() > self.version.len() {
@@ -42,6 +55,13 @@ impl Hit {
         }
     }
 }
+
+/// What one page matched directly, before `implies`, `requires` and
+/// `excludes` are resolved. Pass all of a site's pages to
+/// [`Detector::detect_site`] so those relations can span pages: a plugin seen
+/// on `/blog` can require a CMS only identified on `/`.
+#[derive(Debug, Clone, Default)]
+pub struct PageHits(BTreeMap<usize, Hit>);
 
 /// Pattern fields that are matched against one large haystack (or, for
 /// `scripts`, a list of small ones). With thousands of rules, running every
@@ -408,6 +428,16 @@ impl Detector {
     /// Detect technologies on a single page (parsing its HTML if `dom` rules
     /// need it).
     pub fn detect(&self, page: &Page) -> Vec<Detection> {
+        self.detect_site([self.scan(page)])
+    }
+
+    /// Detect technologies reusing an already parsed DOM (see [`Page::parse`]).
+    pub fn detect_with_doc(&self, page: &Page, doc: &Html) -> Vec<Detection> {
+        self.detect_site([self.scan_with_doc(page, doc)])
+    }
+
+    /// Match one page of a site, for [`Detector::detect_site`].
+    pub fn scan(&self, page: &Page) -> PageHits {
         self.run(Ctx {
             page,
             dom_found: self.dom_index.scan(&page.html),
@@ -416,8 +446,8 @@ impl Detector {
         })
     }
 
-    /// Detect technologies reusing an already parsed DOM (see [`Page::parse`]).
-    pub fn detect_with_doc(&self, page: &Page, doc: &Html) -> Vec<Detection> {
+    /// Like [`Detector::scan`], reusing an already parsed DOM.
+    pub fn scan_with_doc(&self, page: &Page, doc: &Html) -> PageHits {
         self.run(Ctx {
             page,
             dom_found: self.dom_index.scan(&page.html),
@@ -426,7 +456,29 @@ impl Detector {
         })
     }
 
-    fn run(&self, mut ctx: Ctx) -> Vec<Detection> {
+    /// The technologies of a site, from what each of its pages matched.
+    /// `implies`, `requires` and `excludes` are resolved over all pages
+    /// together.
+    pub fn detect_site(&self, pages: impl IntoIterator<Item = PageHits>) -> Vec<Detection> {
+        let mut all: BTreeMap<usize, Hit> = BTreeMap::new();
+        for page in pages {
+            for (ti, hit) in page.0 {
+                match all.entry(ti) {
+                    std::collections::btree_map::Entry::Vacant(e) => {
+                        e.insert(hit);
+                    }
+                    std::collections::btree_map::Entry::Occupied(mut e) => e.get_mut().merge(hit),
+                }
+            }
+        }
+        let direct = all
+            .into_iter()
+            .map(|(ti, hit)| (self.rules.technologies[ti].name.as_str(), hit))
+            .collect();
+        self.finish(direct)
+    }
+
+    fn run(&self, mut ctx: Ctx) -> PageHits {
         let mut per_tech: Vec<Hit> = vec![Hit::default(); self.rules.technologies.len()];
         for idx in &self.indexes {
             for hay in idx.field.haystacks(ctx.page) {
@@ -438,16 +490,16 @@ impl Detector {
                 }
             }
         }
-        let mut hits: BTreeMap<&str, Hit> = BTreeMap::new();
+        let mut hits = BTreeMap::new();
         for (ti, (tech, mut hit)) in self.rules.technologies.iter().zip(per_tech).enumerate() {
             match_tech(tech, &mut ctx, &mut hit, |ri, found| {
                 self.dom_index.may_match(ti, ri, found)
             });
             if hit.confidence > 0 {
-                hits.insert(tech.name.as_str(), hit);
+                hits.insert(ti, hit);
             }
         }
-        self.finish(hits)
+        PageHits(hits)
     }
 
     /// Follow `implies` transitively from the direct hits.
@@ -634,34 +686,6 @@ fn sort_detections(list: &mut [Detection]) {
             .cmp(&tech_rank(&b.categories))
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
-}
-
-/// Merge detections from several pages of the same site.
-pub fn merge(all: impl IntoIterator<Item = Vec<Detection>>) -> Vec<Detection> {
-    let mut merged: BTreeMap<String, Detection> = BTreeMap::new();
-    for list in all {
-        for d in list {
-            match merged.get_mut(&d.name) {
-                None => {
-                    merged.insert(d.name.clone(), d);
-                }
-                Some(existing) => {
-                    existing.confidence = existing.confidence.max(d.confidence);
-                    if d.version.len() > existing.version.len() {
-                        existing.version = d.version;
-                    }
-                    for e in d.evidence {
-                        if !existing.evidence.contains(&e) && existing.evidence.len() < 6 {
-                            existing.evidence.push(e);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    let mut out: Vec<Detection> = merged.into_values().collect();
-    sort_detections(&mut out);
-    out
 }
 
 #[cfg(test)]
@@ -913,24 +937,56 @@ mod tests {
     }
 
     #[test]
-    fn merge_keeps_best() {
-        let a = Detection {
-            name: "X".into(),
-            categories: vec!["CMS".into()],
-            version: "".into(),
-            confidence: 50,
-            evidence: vec!["html".into()],
-        };
-        let b = Detection {
-            version: "1.2".into(),
-            confidence: 100,
-            evidence: vec!["meta[generator]".into()],
-            ..a.clone()
-        };
-        let m = merge([vec![a], vec![b]]);
-        assert_eq!(m.len(), 1);
-        assert_eq!(m[0].version, "1.2");
-        assert_eq!(m[0].confidence, 100);
-        assert_eq!(m[0].evidence.len(), 2);
+    fn requires_and_excludes_span_a_sites_pages() {
+        let rules = RuleSet::from_json(
+            r#"{"technologies": {
+                "Base":   {"cats": ["CMS"], "meta": {"generator": "^Base(?: ([\\d.]+))?\\;version:\\1"}},
+                "Plugin": {"cats": ["Widgets"], "text": ["powered by plugin"], "requires": ["Base"]},
+                "Modern": {"cats": ["Widgets"], "text": ["modern widget"], "excludes": ["Legacy"]},
+                "Legacy": {"cats": ["Widgets"], "text": ["legacy widget"]}
+            }}"#,
+        )
+        .unwrap();
+        let det = Detector::new(rules);
+        let home = page(
+            "https://x.example/",
+            &[],
+            r#"<html><head><meta name="generator" content="Base"></head><body>legacy widget</body></html>"#,
+        );
+        let about = page(
+            "https://x.example/about",
+            &[],
+            r#"<html><head><meta name="generator" content="Base 2.1"></head>
+            <body>Powered by Plugin. A modern widget.</body></html>"#,
+        );
+        let blog = page(
+            "https://x.example/blog",
+            &[],
+            "<html><body>Powered by Plugin</body></html>",
+        );
+        // On its own, the blog page cannot satisfy Plugin's `requires`.
+        assert!(det.detect(&blog).is_empty());
+
+        let site = det.detect_site([det.scan(&home), det.scan(&blog)]);
+        let mut n = names(&site);
+        n.sort();
+        assert_eq!(
+            n,
+            ["Base", "Legacy", "Plugin"],
+            "requires met on another page"
+        );
+
+        let site = det.detect_site([det.scan(&home), det.scan(&about), det.scan(&blog)]);
+        let mut n = names(&site);
+        n.sort();
+        assert_eq!(
+            n,
+            ["Base", "Modern", "Plugin"],
+            "excludes applies across pages"
+        );
+        // The best version and evidence from any page are kept.
+        let base = find(&site, "Base");
+        assert_eq!(base.version, "2.1");
+        assert_eq!(base.evidence, vec!["meta[generator]"]);
     }
 }
