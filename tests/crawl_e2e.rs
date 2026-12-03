@@ -155,6 +155,8 @@ async fn web_ui_and_api() {
                 origin: "https://shop.example".into(),
                 host: "shop.example".into(),
                 title: "Shoe <Shop>".into(),
+                // Comes straight from `<html lang>` on an untrusted page.
+                language: "<script>alert(1)</script>".into(),
                 technologies: vec![techscan::detector::Detection {
                     name: "Shopify".into(),
                     categories: vec!["Ecommerce".into()],
@@ -192,7 +194,13 @@ async fn web_ui_and_api() {
         "Shopify"
     );
 
-    assert_eq!(get("/site/shop.example").await.0, 200);
+    let (status, html) = get("/site/shop.example").await;
+    assert_eq!(status, 200);
+    assert!(
+        !html.contains("<script>alert(1)"),
+        "language must be escaped"
+    );
+    assert!(html.contains("&lt;script&gt;alert(1)"));
     assert_eq!(get("/site/missing.example").await.0, 404);
     assert_eq!(get("/api/sites/missing.example").await.0, 404);
     let (_, techs) = get("/api/technologies").await;

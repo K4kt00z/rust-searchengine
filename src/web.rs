@@ -475,11 +475,11 @@ async fn site_page(State(st): State<AppState>, Path(host): Path<String>) -> AppR
         site.status
             .map(|s| s.to_string())
             .unwrap_or_else(|| "–".into()),
-        if site.language.is_empty() {
+        esc(if site.language.is_empty() {
             "–"
         } else {
             &site.language
-        },
+        }),
         esc(&urlenc(&site.host))
     );
     Ok(layout(&site.host, "", &body).into_response())
