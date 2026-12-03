@@ -178,14 +178,14 @@ impl App {
     // -----------------------------------------------------------------------
 
     fn refresh_stats(&mut self) {
-        self.stats = self.db.with(|c| db::stats(c)).ok();
+        self.stats = self.db.read(db::stats).ok();
         self.last_refresh = Instant::now();
     }
 
     pub fn run_search(&mut self) {
         let query = Query::parse(self.query.value());
         let page = self.page;
-        match self.db.with(|c| db::search(c, &query, page, PER_PAGE)) {
+        match self.db.read(|c| db::search(c, &query, page, PER_PAGE)) {
             Ok(r) => {
                 // A page past the end (e.g. after narrowing the query): go back to 1.
                 if r.sites.is_empty() && r.total > 0 && self.page > 1 {
@@ -222,7 +222,7 @@ impl App {
     }
 
     fn load_techs(&mut self) {
-        if let Ok(t) = self.db.with(|c| db::technology_counts(c, false)) {
+        if let Ok(t) = self.db.read(|c| db::technology_counts(c, false)) {
             self.techs = t;
         }
         let n = self.filtered_techs().len();

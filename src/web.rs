@@ -96,7 +96,9 @@ async fn run_search(db: &Db, params: SearchParams) -> AppResult<(Query, SearchRe
     let page = params.page.unwrap_or(1).max(1);
     let per_page = params.per_page.unwrap_or(20).clamp(1, 100);
     let q = query.clone();
-    let results = db.call(move |c| db::search(c, &q, page, per_page)).await?;
+    let results = db
+        .call_read(move |c| db::search(c, &q, page, per_page))
+        .await?;
     Ok((query, results))
 }
 
@@ -109,7 +111,7 @@ async fn api_search(
 }
 
 async fn api_site(State(st): State<AppState>, Path(host): Path<String>) -> AppResult<Response> {
-    let site = st.db.call(move |c| db::get_site(c, &host)).await?;
+    let site = st.db.call_read(move |c| db::get_site(c, &host)).await?;
     Ok(match site {
         Some(s) => Json(s).into_response(),
         None => (
@@ -130,12 +132,15 @@ async fn api_technologies(
     State(st): State<AppState>,
     QueryParams(p): QueryParams<TechParams>,
 ) -> AppResult<Response> {
-    let techs = st.db.call(move |c| db::technology_counts(c, p.all)).await?;
+    let techs = st
+        .db
+        .call_read(move |c| db::technology_counts(c, p.all))
+        .await?;
     Ok(Json(techs).into_response())
 }
 
 async fn api_stats(State(st): State<AppState>) -> AppResult<Response> {
-    let stats = st.db.call(|c| db::stats(c)).await?;
+    let stats = st.db.call_read(db::stats).await?;
     Ok(Json(stats).into_response())
 }
 
@@ -355,7 +360,7 @@ async fn search_page(
     QueryParams(p): QueryParams<SearchParams>,
 ) -> AppResult<Response> {
     let raw_q = p.q.clone();
-    let stats = st.db.call(|c| db::stats(c)).await?;
+    let stats = st.db.call_read(db::stats).await?;
     let (_query, results) = match run_search(&st.db, p).await {
         Ok(r) => r,
         Err(e) => {
@@ -432,7 +437,7 @@ async fn search_page(
 
 async fn site_page(State(st): State<AppState>, Path(host): Path<String>) -> AppResult<Response> {
     let h = host.clone();
-    let Some(site) = st.db.call(move |c| db::get_site(c, &h)).await? else {
+    let Some(site) = st.db.call_read(move |c| db::get_site(c, &h)).await? else {
         let body = format!("<p>No site <b>{}</b> in the index.</p>", esc(&host));
         return Ok((StatusCode::NOT_FOUND, layout("Not found", "", &body)).into_response());
     };
@@ -486,7 +491,7 @@ async fn site_page(State(st): State<AppState>, Path(host): Path<String>) -> AppR
 }
 
 async fn technologies_page(State(st): State<AppState>) -> AppResult<Response> {
-    let techs = st.db.call(|c| db::technology_counts(c, false)).await?;
+    let techs = st.db.call_read(|c| db::technology_counts(c, false)).await?;
     let mut by_cat: BTreeMap<String, Vec<(String, i64)>> = BTreeMap::new();
     for t in &techs {
         for c in &t.categories {

@@ -387,7 +387,7 @@ async fn main() -> Result<()> {
         Command::Search { query, limit, json } => {
             let db = Db::open(&cli.db)?;
             let q = Query::parse(&query.join(" "));
-            let results = db.with(|c| db::search(c, &q, 1, limit.clamp(1, 1000)))?;
+            let results = db.read(|c| db::search(c, &q, 1, limit.clamp(1, 1000)))?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&results)?);
             } else {
@@ -423,7 +423,7 @@ async fn main() -> Result<()> {
             let rules = load_rules()?;
             let db = Db::open(&cli.db)?;
             db.with(|c| db::sync_rules(c, &rules))?;
-            let techs = db.with(|c| db::technology_counts(c, all))?;
+            let techs = db.read(|c| db::technology_counts(c, all))?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&techs)?);
             } else {
@@ -435,7 +435,7 @@ async fn main() -> Result<()> {
 
         Command::Stats => {
             let db = Db::open(&cli.db)?;
-            let s = db.with(|c| db::stats(c))?;
+            let s = db.read(db::stats)?;
             println!("{}", serde_json::to_string_pretty(&s)?);
         }
 

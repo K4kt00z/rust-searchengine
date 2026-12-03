@@ -95,7 +95,9 @@ automatically as the `add-detection-rule` skill. The essentials:
   again inside the detector.
 - **Database access.** In async code, go through `Db::call`, which runs on the
   blocking pool. Use `Db::with` only in sync contexts (CLI paths, TUI handlers,
-  tests). The schema in `db.rs` uses `CREATE … IF NOT EXISTS` and there are no
+  tests). Queries that only read (search, stats, site pages) use `Db::read` /
+  `Db::call_read` instead: a separate read-only connection that, thanks to WAL,
+  never waits behind crawl writes. Keep the TUI and web UI reads on it. The schema in `db.rs` uses `CREATE … IF NOT EXISTS` and there are no
   migrations. A change to existing tables breaks users' existing
   `techscan.db` files, so add a migration or flag it.
 - **The `max_sites` limit is exact.** In `Crawler::worker`, checking the limit

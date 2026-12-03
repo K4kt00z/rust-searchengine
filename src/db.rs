@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::detector::Detection;
@@ -88,17 +88,32 @@ pub fn now() -> i64 {
         .unwrap_or(0)
 }
 
-/// A cheaply clonable handle to the database. All access goes through
-/// [`Db::call`], which runs the closure on Tokio's blocking pool.
+/// A cheaply clonable handle to the database. Writes go through
+/// [`Db::call`] (or [`Db::with`] in sync code); queries that only read go
+/// through [`Db::call_read`] (or [`Db::read`]).
 #[derive(Clone)]
 pub struct Db {
     conn: Arc<Mutex<Connection>>,
+    /// A second, read-only connection to the same file. In WAL mode readers
+    /// and the writer do not block each other, so searches from the TUI or
+    /// web UI do not wait behind crawl writes. `None` for an in-memory
+    /// database, which uses `conn` for both.
+    reader: Option<Arc<Mutex<Connection>>>,
 }
 
 impl Db {
     pub fn open(path: &Path) -> Result<Db> {
         let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
-        Self::init(conn)
+        // The writer creates the schema and switches to WAL first.
+        let mut db = Self::init(conn)?;
+        let reader = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .with_context(|| format!("opening {} for reading", path.display()))?;
+        reader.busy_timeout(std::time::Duration::from_secs(10))?;
+        db.reader = Some(Arc::new(Mutex::new(reader)));
+        Ok(db)
     }
 
     pub fn open_in_memory() -> Result<Db> {
@@ -110,6 +125,7 @@ impl Db {
         conn.execute_batch(SCHEMA).context("creating schema")?;
         Ok(Db {
             conn: Arc::new(Mutex::new(conn)),
+            reader: None,
         })
     }
 
@@ -127,6 +143,24 @@ impl Db {
     {
         let db = self.clone();
         tokio::task::spawn_blocking(move || db.with(f)).await?
+    }
+
+    /// Run a read-only query `f` (synchronously) on the reader connection,
+    /// which does not wait for writes in progress.
+    pub fn read<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let conn = self.reader.as_ref().unwrap_or(&self.conn);
+        let conn = conn.lock().unwrap_or_else(|e| e.into_inner());
+        f(&conn)
+    }
+
+    /// Run a read-only query `f` on the blocking thread pool.
+    pub async fn call_read<T, F>(&self, f: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Connection) -> Result<T> + Send + 'static,
+    {
+        let db = self.clone();
+        tokio::task::spawn_blocking(move || db.read(f)).await?
     }
 }
 
@@ -812,5 +846,49 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    /// Readers (the TUI, the web UI) use their own connection, so a crawl
+    /// holding the writer does not stall them, and they see only committed data.
+    #[test]
+    fn reads_do_not_wait_for_the_writer() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let dir = std::env::temp_dir().join(format!("techscan-db-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::open(&dir.join("index.db")).unwrap();
+
+        let (held_tx, held_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let w = db.clone();
+        let writer = std::thread::spawn(move || {
+            w.with(|c| {
+                let tx = c.transaction()?;
+                tx.execute(
+                    "INSERT INTO sites(origin, host, crawled_at) VALUES ('https://a.example', 'a.example', 0)",
+                    [],
+                )?;
+                held_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+                tx.commit()?;
+                Ok(())
+            })
+        });
+        held_rx.recv().unwrap();
+
+        let (done_tx, done_rx) = mpsc::channel();
+        let r = db.clone();
+        std::thread::spawn(move || done_tx.send(r.read(stats).map(|s| s.sites)));
+        let during = done_rx.recv_timeout(Duration::from_secs(3));
+        release_tx.send(()).unwrap();
+        writer.join().unwrap().unwrap();
+        let during = during.expect("read blocked behind the writer").unwrap();
+        assert_eq!(during, 0, "uncommitted rows must not be visible");
+        assert_eq!(db.read(stats).unwrap().sites, 1);
+
+        // An in-memory database has one connection for both.
+        let mem = Db::open_in_memory().unwrap();
+        assert_eq!(mem.read(stats).unwrap().sites, 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
