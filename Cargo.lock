@@ -2880,6 +2880,7 @@ dependencies = [
  "anyhow",
  "axum",
  "clap",
+ "encoding_rs",
  "fancy-regex 0.20.1",
  "futures-util",
  "ratatui",

@@ -290,3 +290,169 @@ async fn max_sites_is_exact_and_events_are_sent() {
     }
     assert_eq!(crawled, urls[..3].to_vec());
 }
+
+/// Crawl `seed` with the core rules and return the crawler's summary.
+async fn crawl_one(db: &Db, seed: &str, config: CrawlConfig) -> techscan::crawler::CrawlSummary {
+    let rules = RuleSet::load_core().unwrap();
+    db.with(|c| db::sync_rules(c, &rules)).unwrap();
+    let crawler =
+        Arc::new(Crawler::new(config, Arc::new(Detector::new(rules)), db.clone()).unwrap());
+    crawler
+        .add_seeds(&[parse_seed(seed).unwrap()])
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(30), crawler.run())
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+fn html(body: &'static str) -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "text/html")], body)
+}
+
+/// A site reached through a cross-origin redirect is crawled under the
+/// robots.txt of the origin it ends up on, not the one it started from.
+#[tokio::test]
+async fn redirect_target_uses_its_own_robots_txt() {
+    let target = spawn(
+        Router::new()
+            .route(
+                "/",
+                get(|| async {
+                    html(r#"<html><body><a href="/about">About</a> <a href="/private/x">x</a></body></html>"#)
+                }),
+            )
+            .route("/about", get(|| async { html("<html><body>About us</body></html>") }))
+            .route(
+                "/private/x",
+                get(|| async { html("<html><body>secretword</body></html>") }),
+            )
+            .route("/robots.txt", get(|| async { "User-agent: *\nDisallow: /private/\n" })),
+    )
+    .await;
+    let to = format!("{target}/");
+    let start = spawn(Router::new().route(
+        "/",
+        get(move || {
+            let to = to.clone();
+            async move { axum::response::Redirect::permanent(&to) }
+        }),
+    ))
+    .await;
+
+    let db = Db::open_in_memory().unwrap();
+    let config = CrawlConfig {
+        pages_per_site: 5,
+        delay: Duration::from_millis(1),
+        ..Default::default()
+    };
+    let summary = crawl_one(&db, &start, config).await;
+    assert_eq!(summary.sites_crawled, 1, "{summary:?}");
+    let site = db.with(|c| db::get_site(c, &target)).unwrap().unwrap();
+    assert_eq!(site.pages_crawled, 2, "/private/x must not be fetched");
+    let hits = db
+        .with(|c| db::search(c, &Query::parse("secretword"), 1, 20))
+        .unwrap();
+    assert_eq!(hits.total, 0);
+}
+
+/// A seed that redirects to a denied domain is not indexed.
+#[tokio::test]
+async fn redirect_to_denied_domain_is_skipped() {
+    let target =
+        spawn(Router::new().route("/", get(|| async { html("<html><body>hi</body></html>") })))
+            .await;
+    let to = format!("{target}/");
+    let start = spawn(Router::new().route(
+        "/",
+        get(move || {
+            let to = to.clone();
+            async move { axum::response::Redirect::permanent(&to) }
+        }),
+    ))
+    .await;
+    // Reach the start site as `localhost` so only the target is 127.0.0.1.
+    let start = start.replace("127.0.0.1", "localhost");
+
+    let db = Db::open_in_memory().unwrap();
+    let config = CrawlConfig {
+        deny_domains: vec!["127.0.0.1".into()],
+        delay: Duration::from_millis(1),
+        ..Default::default()
+    };
+    let summary = crawl_one(&db, &start, config).await;
+    assert_eq!(summary.sites_crawled, 0, "{summary:?}");
+    assert!(db.with(|c| db::get_site(c, &target)).unwrap().is_none());
+}
+
+/// A 403 from a CDN or WAF still tells us what the site runs on.
+#[tokio::test]
+async fn error_responses_are_fingerprinted() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let sub_hits = Arc::new(AtomicUsize::new(0));
+    let hits = sub_hits.clone();
+    let base = spawn(
+        Router::new()
+            .route(
+                "/",
+                get(|| async {
+                    (
+                        axum::http::StatusCode::FORBIDDEN,
+                        [
+                            (header::CONTENT_TYPE, "text/html"),
+                            (header::SERVER, "cloudflare"),
+                            (
+                                header::HeaderName::from_static("cf-ray"),
+                                "8a1b2c3d4e5f-FRA",
+                            ),
+                        ],
+                        r#"<html><head><title>Attention Required!</title></head>
+                        <body><a href="/about">about</a></body></html>"#,
+                    )
+                }),
+            )
+            .route(
+                "/about",
+                get(move || {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    async { html("<html><body>about</body></html>") }
+                }),
+            ),
+    )
+    .await;
+
+    let db = Db::open_in_memory().unwrap();
+    let config = CrawlConfig {
+        pages_per_site: 5,
+        delay: Duration::from_millis(1),
+        ..Default::default()
+    };
+    let summary = crawl_one(&db, &base, config).await;
+    assert_eq!(summary.sites_failed, 1, "{summary:?}");
+    assert_eq!(
+        sub_hits.load(Ordering::SeqCst),
+        0,
+        "no sub-pages behind an error"
+    );
+
+    let site = db.with(|c| db::get_site(c, &base)).unwrap().unwrap();
+    assert_eq!(site.status, Some(403));
+    assert_eq!(site.error.as_deref(), Some("HTTP 403"));
+    assert!(
+        site.technologies.iter().any(|t| t.name == "Cloudflare"),
+        "{:?}",
+        site.technologies
+    );
+    let search = |q: &str| {
+        db.with(|c| db::search(c, &Query::parse(q), 1, 20))
+            .unwrap()
+            .total
+    };
+    assert_eq!(
+        search("tech:cloudflare"),
+        0,
+        "failed sites are hidden by default"
+    );
+    assert_eq!(search("tech:cloudflare errors:yes"), 1);
+}

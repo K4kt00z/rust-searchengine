@@ -26,7 +26,7 @@ use url::Url;
 
 use crate::db::{self, Db, SiteRecord};
 use crate::detector::{self, Detection, Detector};
-use crate::page::{Page, truncate_at_char};
+use crate::page::{Page, decode_html, truncate_at_char};
 
 pub const DEFAULT_USER_AGENT: &str = concat!(
     "techscan/",
@@ -149,6 +149,10 @@ pub fn parse_seed(s: &str) -> Result<Url> {
 
 pub fn origin_of(url: &Url) -> String {
     url.origin().ascii_serialization()
+}
+
+fn robots_allow(robot: &Option<Robot>, url: &Url) -> bool {
+    robot.as_ref().is_none_or(|r| r.allowed(url.as_str()))
 }
 
 fn domain_matches(host: &str, domain: &str) -> bool {
@@ -327,61 +331,40 @@ impl Crawler {
         let start = Url::parse(start_url)?;
         let host = start.host_str().unwrap_or_default().to_string();
 
-        let robot = if self.config.respect_robots {
-            self.fetch_robots(origin).await
-        } else {
-            None
-        };
-        let allowed = |u: &Url| robot.as_ref().is_none_or(|r| r.allowed(u.as_str()));
-        let delay = robot
-            .as_ref()
-            .and_then(|r| r.delay)
-            .map(|d| Duration::from_secs_f32(d.clamp(0.0, 10.0)))
-            .unwrap_or(Duration::ZERO)
-            .max(self.config.delay);
-
+        let mut robot = self.robots_for(origin).await;
         let mut record = SiteRecord {
             origin: origin.to_string(),
             host: host.clone(),
             ..Default::default()
         };
 
-        if !allowed(&start) {
-            record.error = Some("disallowed by robots.txt".into());
-            self.stats.failed.fetch_add(1, Ordering::Relaxed);
-            let r = record.clone();
-            self.db.call(move |c| db::store_site(c, &r)).await?;
-            info!("{origin}: disallowed by robots.txt");
-            self.emit(CrawlEvent::Failed {
-                origin: origin.to_string(),
-                error: "disallowed by robots.txt".into(),
-            });
-            return Ok(());
+        if !robots_allow(&robot, &start) {
+            return self
+                .store_failed(record, "disallowed by robots.txt".into())
+                .await;
         }
 
         // --- start page -----------------------------------------------------
         let first = match self.fetch_and_detect(&start).await {
             Ok(p) => p,
-            Err(e) => {
-                self.stats.failed.fetch_add(1, Ordering::Relaxed);
-                record.error = Some(format!("{e:#}"));
-                let r = record.clone();
-                self.db.call(move |c| db::store_site(c, &r)).await?;
-                info!("{origin}: error: {e:#}");
-                self.emit(CrawlEvent::Failed {
-                    origin: origin.to_string(),
-                    error: format!("{e:#}"),
-                });
-                return Ok(());
-            }
+            Err(e) => return self.store_failed(record, format!("{e:#}")).await,
         };
 
         // Redirected to another origin (e.g. example.com -> www.example.com):
         // index the site under its final origin.
         let final_origin = origin_of(&first.0.url);
         if final_origin != origin {
+            let final_host = first.0.url.host_str().unwrap_or_default().to_string();
+            if !self.host_allowed(&final_host) {
+                info!("{origin}: redirects to {final_origin}, which is not an allowed domain");
+                self.emit(CrawlEvent::Skipped {
+                    origin: origin.to_string(),
+                    reason: format!("redirects to {final_origin}, which is not an allowed domain"),
+                });
+                return Ok(());
+            }
             record.origin = final_origin.clone();
-            record.host = first.0.url.host_str().unwrap_or_default().to_string();
+            record.host = final_host;
             let (o, u) = (final_origin.clone(), first.0.url.to_string());
             let ours = self
                 .db
@@ -395,8 +378,39 @@ impl Crawler {
                 });
                 return Ok(());
             }
+            // From here on the site is the redirect target, so its own
+            // robots.txt (and Crawl-delay) applies.
+            robot = self.robots_for(&final_origin).await;
+            if !robots_allow(&robot, &first.0.url) {
+                return self
+                    .store_failed(record, "disallowed by robots.txt".into())
+                    .await;
+            }
         }
         let site_origin = record.origin.clone();
+        let delay = robot
+            .as_ref()
+            .and_then(|r| r.delay)
+            .map(|d| Duration::from_secs_f32(d.clamp(0.0, 10.0)))
+            .unwrap_or(Duration::ZERO)
+            .max(self.config.delay);
+
+        // An error page (often a CDN or WAF block) is fingerprinted from what
+        // it sent, but not crawled further: its links are not the site's.
+        if first.0.status >= 400 {
+            let (page, detections) = first;
+            record.final_url = Some(page.url.to_string());
+            record.status = Some(page.status);
+            record.title = page.title;
+            record.description = page.description;
+            record.language = page.language;
+            record.pages_crawled = 1;
+            record.technologies = detections;
+            self.stats.pages.fetch_add(1, Ordering::Relaxed);
+            return self
+                .store_failed(record, format!("HTTP {}", page.status))
+                .await;
+        }
 
         let (first_page, first_detections) = first;
         let mut pages = vec![first_page];
@@ -424,11 +438,17 @@ impl Crawler {
             .into_iter()
             .take(self.config.pages_per_site.saturating_sub(1))
         {
-            if self.shutdown.load(Ordering::Relaxed) || !allowed(&url) {
+            if self.shutdown.load(Ordering::Relaxed) || !robots_allow(&robot, &url) {
                 continue;
             }
             tokio::time::sleep(delay).await;
             match self.fetch_and_detect(&url).await {
+                // Skip error pages, and pages that redirected off the site or
+                // to a path robots.txt disallows.
+                Ok((p, _)) if p.status >= 400 => debug!(%url, "subpage: HTTP {}", p.status),
+                Ok((p, _)) if origin_of(&p.url) != site_origin || !robots_allow(&robot, &p.url) => {
+                    debug!(%url, "subpage redirected to {}", p.url)
+                }
                 Ok((p, d)) => {
                     pages.push(p);
                     detections.push(d);
@@ -532,6 +552,26 @@ impl Crawler {
         Ok(())
     }
 
+    /// The robots.txt rules for `origin`, unless robots.txt is ignored.
+    async fn robots_for(&self, origin: &str) -> Option<Robot> {
+        if self.config.respect_robots {
+            self.fetch_robots(origin).await
+        } else {
+            None
+        }
+    }
+
+    /// Store a site that could not be crawled, with `error`, and report it.
+    async fn store_failed(&self, mut record: SiteRecord, error: String) -> Result<()> {
+        self.stats.failed.fetch_add(1, Ordering::Relaxed);
+        info!("{}: {error}", record.origin);
+        record.error = Some(error.clone());
+        let origin = record.origin.clone();
+        self.db.call(move |c| db::store_site(c, &record)).await?;
+        self.emit(CrawlEvent::Failed { origin, error });
+        Ok(())
+    }
+
     async fn fetch_robots(&self, origin: &str) -> Option<Robot> {
         let url = format!("{origin}/robots.txt");
         let resp = self.client.get(&url).send().await.ok()?;
@@ -600,13 +640,14 @@ impl Crawler {
             .cloned()
             .unwrap_or_default()
             .to_ascii_lowercase();
-        if status >= 400 {
-            bail!("HTTP {status}");
-        }
+        // Error responses are returned too: a 403 or 503 from a CDN or WAF
+        // still identifies it. Callers decide what to do with the status.
         let is_html = content_type.is_empty() || content_type.contains("html");
         let body = if is_html {
             let bytes = read_limited(resp, self.config.max_body_bytes).await?;
-            String::from_utf8_lossy(&bytes).into_owned()
+            decode_html(&bytes, &content_type)
+        } else if status >= 400 {
+            String::new()
         } else {
             bail!("not an HTML page ({content_type})");
         };

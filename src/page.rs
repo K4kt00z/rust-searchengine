@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252, X_USER_DEFINED};
 use scraper::{Html, Selector};
 use std::sync::LazyLock;
 use url::Url;
@@ -231,6 +232,82 @@ impl Page {
     }
 }
 
+/// Decode an HTML response body to text the way browsers do: a byte order
+/// mark wins, then the `charset` of the Content-Type header, then a `<meta>`
+/// charset near the top of the document, and otherwise UTF-8. Invalid bytes
+/// become U+FFFD.
+pub fn decode_html(bytes: &[u8], content_type: &str) -> String {
+    let encoding = header_charset(content_type)
+        .or_else(|| meta_charset(&bytes[..bytes.len().min(1024)]))
+        .unwrap_or(UTF_8);
+    // `decode` sniffs for a BOM first and lets it override `encoding`.
+    let (text, _, _) = encoding.decode(bytes);
+    text.into_owned()
+}
+
+/// The `charset` parameter of a Content-Type value, if it names a known encoding.
+fn header_charset(content_type: &str) -> Option<&'static Encoding> {
+    content_type.split(';').skip(1).find_map(|param| {
+        let (key, value) = param.split_once('=')?;
+        if !key.trim().eq_ignore_ascii_case("charset") {
+            return None;
+        }
+        let label = value.trim().trim_matches(|c| c == '"' || c == '\'');
+        Encoding::for_label(label.as_bytes())
+    })
+}
+
+/// The charset declared by a `<meta charset>` or `<meta http-equiv>` tag in
+/// `head` (the start of the document).
+fn meta_charset(head: &[u8]) -> Option<&'static Encoding> {
+    let lower = head.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(i) = find(&lower[from..], b"charset") {
+        let at = from + i;
+        from = at + 7;
+        // Only inside a <meta …> tag.
+        let Some(lt) = lower[..at].iter().rposition(|&b| b == b'<') else {
+            continue;
+        };
+        if !lower[lt..].starts_with(b"<meta") || lower[lt..at].contains(&b'>') {
+            continue;
+        }
+        let rest = &lower[from..];
+        let rest = &rest[rest.iter().take_while(|b| b.is_ascii_whitespace()).count()..];
+        let Some(rest) = rest.strip_prefix(b"=") else {
+            continue;
+        };
+        let rest = &rest[rest.iter().take_while(|b| b.is_ascii_whitespace()).count()..];
+        let rest = rest
+            .strip_prefix(b"\"")
+            .or_else(|| rest.strip_prefix(b"'"))
+            .unwrap_or(rest);
+        let end = rest
+            .iter()
+            .position(|&b| {
+                matches!(b, b'"' | b'\'' | b';' | b'>' | b'/') || b.is_ascii_whitespace()
+            })
+            .unwrap_or(rest.len());
+        let Some(encoding) = Encoding::for_label(&rest[..end]) else {
+            continue;
+        };
+        // As in browsers: a document that can be read this far as ASCII is
+        // not UTF-16, and x-user-defined means windows-1252.
+        return Some(if encoding == UTF_16LE || encoding == UTF_16BE {
+            UTF_8
+        } else if encoding == X_USER_DEFINED {
+            WINDOWS_1252
+        } else {
+            encoding
+        });
+    }
+    None
+}
+
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
 fn parse_set_cookie(v: &str) -> Option<(String, String)> {
     let first = v.split(';').next()?;
     let (name, value) = first.split_once('=')?;
@@ -296,5 +373,40 @@ mod tests {
         assert_eq!(p.links.len(), 2);
         assert_eq!(p.links[0].as_str(), "https://site.example/about");
         assert_eq!(p.text, "Hi there About x mail");
+    }
+
+    #[test]
+    fn decodes_charset_from_content_type() {
+        // "Привет" in windows-1251.
+        let body = b"<html><body>\xcf\xf0\xe8\xe2\xe5\xf2</body></html>";
+        let text = decode_html(body, "text/html; charset=windows-1251");
+        assert!(text.contains("Привет"), "{text}");
+        let quoted = decode_html(body, "text/html; Charset=\"Windows-1251\"");
+        assert!(quoted.contains("Привет"), "{quoted}");
+    }
+
+    #[test]
+    fn decodes_charset_from_meta() {
+        // "日本" in Shift_JIS.
+        let body =
+            b"<html><head><meta charset=\"Shift_JIS\"></head><body>\x93\xfa\x96\x7b</body></html>";
+        assert!(decode_html(body, "text/html").contains("日本"));
+        let body = b"<meta http-equiv=\"Content-Type\" content=\"text/html; charset=iso-8859-1\"><p>caf\xe9";
+        assert!(decode_html(body, "").contains("café"));
+    }
+
+    #[test]
+    fn charset_precedence_and_defaults() {
+        // A BOM beats the header, the header beats <meta>.
+        let bom = b"\xef\xbb\xbf<p>caf\xc3\xa9</p>";
+        assert!(decode_html(bom, "text/html; charset=iso-8859-1").contains("café"));
+        let body = b"<meta charset=\"shift_jis\"><p>caf\xe9";
+        assert!(decode_html(body, "text/html; charset=iso-8859-1").contains("café"));
+        // No label at all: UTF-8, with invalid bytes replaced, not dropped.
+        assert!(decode_html("<p>café".as_bytes(), "text/html").contains("café"));
+        assert!(decode_html(b"<p>a\xffb", "text/html").contains("a\u{fffd}b"));
+        // Unknown labels and a <meta> claiming UTF-16 fall back to UTF-8.
+        assert!(decode_html("<p>café".as_bytes(), "text/html; charset=bogus").contains("café"));
+        assert!(decode_html("<meta charset=utf-16><p>café".as_bytes(), "").contains("café"));
     }
 }

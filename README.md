@@ -69,6 +69,17 @@ each site the crawler:
 5. adds the external sites it links to into the frontier, up to `--max-depth`
    hops from the seeds and `--max-links-per-site` per page.
 
+If the start page redirects to another origin (`example.com` →
+`www.example.com`), the site is indexed under that origin, provided it passes
+`--allow-domains`/`--deny-domains`, and that origin's own `robots.txt` applies.
+Pages are decoded using the charset from the `Content-Type` header or a
+`<meta>` tag, falling back to UTF-8.
+
+A start page that answers with an HTTP error (often a 403 or 503 from a CDN or
+bot protection) is still fingerprinted from its headers and body, then stored
+as failed without following its links. Search for such sites with `errors:yes`,
+e.g. `tech:cloudflare errors:yes`.
+
 Many sites are crawled in parallel (`--concurrency`). The frontier is stored in
 SQLite, so a crawl stopped with Ctrl-C (or killed) picks up where it left off
 when you run `techscan crawl` again. Passing a seed that was already crawled
