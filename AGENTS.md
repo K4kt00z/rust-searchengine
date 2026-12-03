@@ -7,9 +7,10 @@ user-facing side. This file covers what you need to change the code safely.
 
 ## Commands
 
-The toolchain is Rust 2024 edition, and the code uses let-chains, so it needs
-Rust 1.88 or newer. Building also needs a C compiler, because SQLite and the
-TLS library are compiled from source.
+The toolchain is Rust 2024 edition and needs Rust 1.89 or newer (the code
+uses let-chains, and `rusqlite` requires 1.89). That minimum is declared as
+`rust-version` in `Cargo.toml`, and CI tests it. Building also needs a C
+compiler, because SQLite and the TLS library are compiled from source.
 
 | Command | What it does |
 |---|---|
@@ -23,6 +24,8 @@ TLS library are compiled from source.
 
 Before you finish a change, make sure `cargo fmt`, `cargo clippy --all-targets`
 and `cargo test` are all clean.
+CI (`.github/workflows/ci.yml`) runs the same checks on every push and pull
+request, with clippy warnings as errors, plus the test suite on Rust 1.89.
 
 ## Layout
 
