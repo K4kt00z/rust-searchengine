@@ -106,6 +106,12 @@ automatically as the `add-detection-rule` skill. The essentials:
   `tests/crawl_e2e.rs` guards this.
 - **Politeness.** Respect robots.txt (including Crawl-delay) and keep a delay
   between requests to the same site. Don't weaken these defaults.
+- **No requests to internal addresses.** Unless `allow_private_addresses` is
+  set (`--allow-private`), `UrlPolicy::check` rejects IP-literal URLs that
+  aren't public and `PublicResolver` drops private addresses from DNS
+  answers. Every request and every redirect hop goes through the policy, which
+  also applies the domain filters. Send new kinds of request through
+  `Crawler::client` and `policy.check` too.
 - **The web UI escapes everything.** All page content goes through `esc()` and
   `urlenc()` in `web.rs`. Crawled titles and descriptions are untrusted input.
 - **The TUI prints nothing outside the terminal app.** No tracing subscriber is
@@ -121,7 +127,8 @@ automatically as the `add-detection-rule` skill. The essentials:
   set on purpose. Wappalyzer's categories differ from ours; for example,
   Next.js is also filed under "Web servers".
 - Tests must not touch the internet. Serve fixtures from local axum servers
-  bound to `127.0.0.1:0`, as `tests/crawl_e2e.rs` does.
+  bound to `127.0.0.1:0`, as `tests/crawl_e2e.rs` does. Crawls of those
+  servers need `allow_private_addresses: true` in their `CrawlConfig`.
 - TUI logic is tested without a terminal. `app.rs` tests drive
   `App::on_key`; `ui.rs` tests render to ratatui's `TestBackend` and check the
   screen text.

@@ -14,6 +14,7 @@
 //! crawl can be resumed.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
@@ -22,7 +23,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use futures_util::StreamExt;
 use texting_robots::Robot;
 use tracing::{debug, info, warn};
-use url::Url;
+use url::{Host, Url};
 
 use crate::db::{self, Db, SiteRecord};
 use crate::detector::{Detection, Detector, PageHits};
@@ -66,6 +67,10 @@ pub struct CrawlConfig {
     pub allow_domains: Vec<String>,
     /// Hosts equal to / below one of these domains are never crawled.
     pub deny_domains: Vec<String>,
+    /// Connect to loopback, private, link-local and other non-public
+    /// addresses. Off by default, so links on crawled pages cannot point the
+    /// crawler at internal services (or cloud metadata endpoints).
+    pub allow_private_addresses: bool,
 }
 
 impl Default for CrawlConfig {
@@ -84,6 +89,7 @@ impl Default for CrawlConfig {
             max_body_bytes: 3 * 1024 * 1024,
             allow_domains: Vec::new(),
             deny_domains: Vec::new(),
+            allow_private_addresses: false,
         }
     }
 }
@@ -116,6 +122,7 @@ pub enum CrawlEvent {
 
 pub struct Crawler {
     config: CrawlConfig,
+    policy: Arc<UrlPolicy>,
     client: reqwest::Client,
     detector: Arc<Detector>,
     db: Db,
@@ -151,6 +158,130 @@ pub fn origin_of(url: &Url) -> String {
     url.origin().ascii_serialization()
 }
 
+/// Whether a crawler of the public web may connect to `ip`. Loopback,
+/// private, link-local (including the 169.254.169.254 cloud metadata
+/// endpoint), carrier-grade NAT, multicast, documentation and reserved
+/// ranges are not public.
+pub fn is_public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, c, _] = v4.octets();
+            !(v4.is_unspecified()
+                || v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || v4.is_documentation()
+                || v4.is_multicast()
+                || a == 0
+                || a >= 240
+                || (a == 100 && (64..128).contains(&b))
+                || (a == 192 && b == 0 && c == 0)
+                || (a == 198 && (b == 18 || b == 19)))
+        }
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_public_ip(v4.into());
+            }
+            let s = v6.segments();
+            // NAT64 (64:ff9b::/96) reaches the IPv4 address it embeds.
+            if s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                let [hi, lo] = [s[6], s[7]];
+                let v4 = std::net::Ipv4Addr::from(((hi as u32) << 16) | lo as u32);
+                return is_public_ip(v4.into());
+            }
+            !(s[..6] == [0; 6] // ::, ::1 and IPv4-compatible
+                || v6.is_multicast()
+                || (s[0] & 0xfe00) == 0xfc00 // unique local
+                || (s[0] & 0xffc0) == 0xfe80 // link-local
+                || (s[0] == 0x2001 && s[1] == 0x0db8)) // documentation
+        }
+    }
+}
+
+/// Which URLs the crawler may request: checked before every request and on
+/// every redirect hop. Host names are checked against the domain lists here;
+/// the addresses they resolve to are filtered by [`PublicResolver`].
+#[derive(Debug, Clone)]
+struct UrlPolicy {
+    allow_domains: Vec<String>,
+    deny_domains: Vec<String>,
+    allow_private_addresses: bool,
+}
+
+impl UrlPolicy {
+    fn host_allowed(&self, host: &str) -> bool {
+        let host = host.to_ascii_lowercase();
+        if self.deny_domains.iter().any(|d| domain_matches(&host, d)) {
+            return false;
+        }
+        self.allow_domains.is_empty() || self.allow_domains.iter().any(|d| domain_matches(&host, d))
+    }
+
+    fn check(&self, url: &Url) -> std::result::Result<(), String> {
+        let host = url.host_str().unwrap_or_default();
+        if !self.host_allowed(host) {
+            return Err(format!("{host} is not an allowed domain"));
+        }
+        let ip: Option<IpAddr> = match url.host() {
+            Some(Host::Ipv4(a)) => Some(a.into()),
+            Some(Host::Ipv6(a)) => Some(a.into()),
+            _ => None,
+        };
+        if let Some(ip) = ip
+            && !self.allow_private_addresses
+            && !is_public_ip(ip)
+        {
+            return Err(format!("{host} is a private or reserved address"));
+        }
+        Ok(())
+    }
+}
+
+/// DNS resolution that drops non-public addresses (see [`is_public_ip`]), so
+/// a public-looking name cannot lead the crawler to an internal host. Proxy
+/// hosts from the environment are exempt: with a proxy, the crawler
+/// connects to the proxy rather than to the site.
+struct PublicResolver {
+    proxy_hosts: Vec<String>,
+}
+
+impl PublicResolver {
+    fn new() -> Self {
+        let proxy_hosts = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"]
+            .iter()
+            .flat_map(|v| [v.to_string(), v.to_ascii_lowercase()])
+            .filter_map(|v| std::env::var(v).ok())
+            .filter_map(|p| {
+                let p = if p.contains("://") {
+                    p
+                } else {
+                    format!("http://{p}")
+                };
+                Url::parse(&p).ok()?.host_str().map(str::to_ascii_lowercase)
+            })
+            .collect();
+        PublicResolver { proxy_hosts }
+    }
+}
+
+impl reqwest::dns::Resolve for PublicResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_ascii_lowercase();
+        let exempt = self.proxy_hosts.contains(&host);
+        Box::pin(async move {
+            let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), 0))
+                .await?
+                .filter(|a| exempt || is_public_ip(a.ip()))
+                .collect();
+            if addrs.is_empty() {
+                return Err(format!("{host} resolves to a private or reserved address").into());
+            }
+            Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
 fn robots_allow(robot: &Option<Robot>, url: &Url) -> bool {
     robot.as_ref().is_none_or(|r| r.allowed(url.as_str()))
 }
@@ -170,16 +301,36 @@ fn looks_like_page(url: &Url) -> bool {
 
 impl Crawler {
     pub fn new(config: CrawlConfig, detector: Arc<Detector>, db: Db) -> Result<Self> {
-        let client = reqwest::Client::builder()
+        let policy = Arc::new(UrlPolicy {
+            allow_domains: config.allow_domains.clone(),
+            deny_domains: config.deny_domains.clone(),
+            allow_private_addresses: config.allow_private_addresses,
+        });
+        // Check every hop, so a redirect cannot pass through a denied domain
+        // or an internal address on its way somewhere allowed.
+        let hops = policy.clone();
+        let redirects = reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= 8 {
+                return attempt.error("too many redirects");
+            }
+            match hops.check(attempt.url()) {
+                Ok(()) => attempt.follow(),
+                Err(e) => attempt.error(format!("redirect refused: {e}")),
+            }
+        });
+        let mut builder = reqwest::Client::builder()
             .user_agent(&config.user_agent)
             .timeout(config.timeout)
             .connect_timeout(Duration::from_secs(10))
-            .redirect(reqwest::redirect::Policy::limited(8))
-            .pool_max_idle_per_host(2)
-            .build()
-            .context("building HTTP client")?;
+            .redirect(redirects)
+            .pool_max_idle_per_host(2);
+        if !config.allow_private_addresses {
+            builder = builder.dns_resolver(PublicResolver::new());
+        }
+        let client = builder.build().context("building HTTP client")?;
         Ok(Crawler {
             config,
+            policy,
             client,
             detector,
             db,
@@ -217,21 +368,7 @@ impl Crawler {
     }
 
     pub fn host_allowed(&self, host: &str) -> bool {
-        let host = host.to_ascii_lowercase();
-        if self
-            .config
-            .deny_domains
-            .iter()
-            .any(|d| domain_matches(&host, d))
-        {
-            return false;
-        }
-        self.config.allow_domains.is_empty()
-            || self
-                .config
-                .allow_domains
-                .iter()
-                .any(|d| domain_matches(&host, d))
+        self.policy.host_allowed(host)
     }
 
     /// Add seed URLs to the frontier (re-queuing them if already crawled).
@@ -513,9 +650,11 @@ impl Crawler {
             let mut origins = BTreeSet::new();
             for p in &pages {
                 for link in &p.links {
-                    let Some(h) = link.host_str() else { continue };
+                    if link.host_str().is_none() {
+                        continue;
+                    }
                     let o = origin_of(link);
-                    if o == site_origin || o == origin || !self.host_allowed(h) {
+                    if o == site_origin || o == origin || self.policy.check(link).is_err() {
                         continue;
                     }
                     if origins.insert(o.clone()) {
@@ -575,8 +714,9 @@ impl Crawler {
     }
 
     async fn fetch_robots(&self, origin: &str) -> Option<Robot> {
-        let url = format!("{origin}/robots.txt");
-        let resp = self.client.get(&url).send().await.ok()?;
+        let url = Url::parse(&format!("{origin}/robots.txt")).ok()?;
+        self.policy.check(&url).ok()?;
+        let resp = self.client.get(url).send().await.ok()?;
         if !resp.status().is_success() {
             return None; // 4xx: no rules; 5xx: be lenient
         }
@@ -623,6 +763,7 @@ impl Crawler {
         &self,
         url: &Url,
     ) -> Result<(Url, u16, HashMap<String, Vec<String>>, String)> {
+        self.policy.check(url).map_err(|e| anyhow!(e))?;
         let resp = self
             .client
             .get(url.as_str())
@@ -680,12 +821,25 @@ async fn read_limited(resp: reqwest::Response, limit: usize) -> Result<Vec<u8>> 
 }
 
 fn describe_reqwest_error(e: &reqwest::Error) -> String {
+    let root = || {
+        let mut src: Option<&dyn std::error::Error> = std::error::Error::source(e);
+        let mut last = None;
+        while let Some(s) = src {
+            last = Some(s.to_string());
+            src = s.source();
+        }
+        last
+    };
     if e.is_timeout() {
         "timed out".into()
-    } else if e.is_connect() {
-        "connection failed".into()
     } else if e.is_redirect() {
-        "too many redirects".into()
+        root().unwrap_or_else(|| "redirect failed".into())
+    } else if e.is_connect() {
+        match root() {
+            // Say why when it is our own refusal (see `PublicResolver`).
+            Some(r) if r.contains("private or reserved") => r,
+            _ => "connection failed".into(),
+        }
     } else {
         // Include the root cause, which is usually the informative part.
         let mut msg = e.to_string();
@@ -751,5 +905,63 @@ mod tests {
         assert!(!looks_like_page(
             &Url::parse("https://a.example/file.pdf").unwrap()
         ));
+    }
+
+    #[test]
+    fn public_ip_ranges() {
+        let public = [
+            "93.184.216.34",
+            "1.1.1.1",
+            "2606:4700::1111",
+            "::ffff:8.8.8.8",
+        ];
+        let internal = [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.0.1",
+            "192.168.1.1",
+            "169.254.169.254", // cloud metadata
+            "100.64.0.1",      // carrier-grade NAT
+            "0.0.0.0",
+            "224.0.0.1",
+            "255.255.255.255",
+            "198.18.0.1",
+            "::1",
+            "::",
+            "fc00::1",
+            "fd12:3456::1",
+            "fe80::1",
+            "::ffff:127.0.0.1",
+            "::ffff:169.254.169.254",
+            "64:ff9b::a9fe:a9fe", // NAT64 of 169.254.169.254
+        ];
+        for ip in public {
+            assert!(is_public_ip(ip.parse().unwrap()), "{ip} is public");
+        }
+        for ip in internal {
+            assert!(!is_public_ip(ip.parse().unwrap()), "{ip} is internal");
+        }
+    }
+
+    #[test]
+    fn url_policy_checks_domains_and_ip_literals() {
+        let policy = UrlPolicy {
+            allow_domains: vec![],
+            deny_domains: vec!["bad.example".into()],
+            allow_private_addresses: false,
+        };
+        let check = |u: &str| policy.check(&Url::parse(u).unwrap());
+        assert!(check("https://example.com/").is_ok());
+        assert!(check("https://x.bad.example/").is_err());
+        assert!(check("http://169.254.169.254/latest/meta-data/").is_err());
+        assert!(check("http://[::1]:8080/").is_err());
+        assert!(check("http://10.0.0.1/").is_err());
+        // Names are resolved (and filtered) when connecting, not here.
+        assert!(check("http://localhost/").is_ok());
+        let open = UrlPolicy {
+            allow_private_addresses: true,
+            ..policy
+        };
+        assert!(open.check(&Url::parse("http://10.0.0.1/").unwrap()).is_ok());
     }
 }

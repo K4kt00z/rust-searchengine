@@ -89,6 +89,7 @@ async fn crawl_and_search() {
                 max_sites: Some(10),
                 pages_per_site: 5,
                 delay: Duration::from_millis(10),
+                allow_private_addresses: true, // the test servers are on 127.0.0.1
                 ..Default::default()
             },
             Arc::new(Detector::new(rules)),
@@ -255,6 +256,7 @@ async fn max_sites_is_exact_and_events_are_sent() {
                 max_depth: 10,
                 pages_per_site: 1,
                 delay: Duration::from_millis(1),
+                allow_private_addresses: true, // the test servers are on 127.0.0.1
                 ..Default::default()
             },
             Arc::new(Detector::new(rules)),
@@ -345,6 +347,7 @@ async fn redirect_target_uses_its_own_robots_txt() {
     let config = CrawlConfig {
         pages_per_site: 5,
         delay: Duration::from_millis(1),
+        allow_private_addresses: true,
         ..Default::default()
     };
     let summary = crawl_one(&db, &start, config).await;
@@ -379,6 +382,7 @@ async fn redirect_to_denied_domain_is_skipped() {
     let config = CrawlConfig {
         deny_domains: vec!["127.0.0.1".into()],
         delay: Duration::from_millis(1),
+        allow_private_addresses: true,
         ..Default::default()
     };
     let summary = crawl_one(&db, &start, config).await;
@@ -426,6 +430,7 @@ async fn error_responses_are_fingerprinted() {
     let config = CrawlConfig {
         pages_per_site: 5,
         delay: Duration::from_millis(1),
+        allow_private_addresses: true,
         ..Default::default()
     };
     let summary = crawl_one(&db, &base, config).await;
@@ -455,4 +460,101 @@ async fn error_responses_are_fingerprinted() {
         "failed sites are hidden by default"
     );
     assert_eq!(search("tech:cloudflare errors:yes"), 1);
+}
+
+/// A test server that answers every path with `response`, counting requests.
+fn counting_site(
+    hits: Arc<std::sync::atomic::AtomicUsize>,
+    response: impl IntoResponse + Clone + Send + Sync + 'static,
+) -> Router {
+    use std::sync::atomic::Ordering;
+    Router::new().fallback(move || {
+        hits.fetch_add(1, Ordering::SeqCst);
+        let r = response.clone();
+        async move { r }
+    })
+}
+
+/// Without `allow_private_addresses`, loopback and other internal addresses
+/// are never contacted, whether given as an IP or as a name resolving to one.
+#[tokio::test]
+async fn private_addresses_are_refused_by_default() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let hits = Arc::new(AtomicUsize::new(0));
+    let base = spawn(counting_site(
+        hits.clone(),
+        (
+            [(header::CONTENT_TYPE, "text/html")],
+            "<html><body>internal</body></html>",
+        ),
+    ))
+    .await;
+
+    for seed in [base.clone(), base.replace("127.0.0.1", "localhost")] {
+        let db = Db::open_in_memory().unwrap();
+        let config = CrawlConfig {
+            delay: Duration::from_millis(1),
+            ..Default::default()
+        };
+        let summary = crawl_one(&db, &seed, config).await;
+        assert_eq!(summary.sites_failed, 1, "{seed}: {summary:?}");
+        let site = db.with(|c| db::get_site(c, &seed)).unwrap().unwrap();
+        let error = site.error.unwrap_or_default();
+        assert!(
+            error.contains("private or reserved address"),
+            "{seed}: {error}"
+        );
+    }
+    assert_eq!(
+        hits.load(Ordering::SeqCst),
+        0,
+        "nothing may reach the server"
+    );
+}
+
+/// Every redirect hop is checked against the domain filters, not just where
+/// the chain ends up.
+#[tokio::test]
+async fn redirect_through_denied_domain_is_not_followed() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let end =
+        spawn(Router::new().route("/", get(|| async { html("<html><body>end</body></html>") })))
+            .await
+            .replace("127.0.0.1", "localhost");
+    // The middle hop is 127.0.0.1, which is denied.
+    let hop_hits = Arc::new(AtomicUsize::new(0));
+    let to_end = format!("{end}/");
+    let hop = spawn(counting_site(
+        hop_hits.clone(),
+        axum::response::Redirect::temporary(&to_end),
+    ))
+    .await;
+    let to_hop = format!("{hop}/");
+    let start = spawn(Router::new().route(
+        "/",
+        get(move || {
+            let to = to_hop.clone();
+            async move { axum::response::Redirect::temporary(&to) }
+        }),
+    ))
+    .await
+    .replace("127.0.0.1", "localhost");
+
+    let db = Db::open_in_memory().unwrap();
+    let config = CrawlConfig {
+        deny_domains: vec!["127.0.0.1".into()],
+        delay: Duration::from_millis(1),
+        allow_private_addresses: true,
+        ..Default::default()
+    };
+    let summary = crawl_one(&db, &start, config).await;
+    assert_eq!(summary.sites_crawled, 0, "{summary:?}");
+    assert_eq!(
+        hop_hits.load(Ordering::SeqCst),
+        0,
+        "the denied hop was requested"
+    );
+    let site = db.with(|c| db::get_site(c, &start)).unwrap().unwrap();
+    let error = site.error.unwrap_or_default();
+    assert!(error.contains("not an allowed domain"), "{error}");
 }

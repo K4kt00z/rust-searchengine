@@ -83,6 +83,11 @@ enum Command {
         /// Ignore robots.txt (please only do this for sites you own).
         #[arg(long)]
         ignore_robots: bool,
+        /// Allow connecting to loopback, private and link-local addresses
+        /// (e.g. to crawl an intranet). Off by default, so crawled pages
+        /// cannot send the crawler to internal services.
+        #[arg(long)]
+        allow_private: bool,
         #[arg(long, default_value = crawler::DEFAULT_USER_AGENT)]
         user_agent: String,
     },
@@ -283,6 +288,7 @@ async fn main() -> Result<()> {
             timeout,
             delay_ms,
             ignore_robots,
+            allow_private,
             user_agent,
         } => {
             let rules = load_rules()?;
@@ -301,6 +307,7 @@ async fn main() -> Result<()> {
                 respect_robots: !ignore_robots,
                 allow_domains,
                 deny_domains,
+                allow_private_addresses: allow_private,
                 ..Default::default()
             };
             let seeds = read_seeds(&seeds, seeds_file.as_ref())?;
@@ -351,7 +358,12 @@ async fn main() -> Result<()> {
         Command::Detect { url, json } => {
             let url = crawler::parse_seed(&url)?;
             let rules = load_rules()?;
-            let config = CrawlConfig::default();
+            // One URL you typed yourself (and no links followed), so local
+            // and intranet addresses are fine.
+            let config = CrawlConfig {
+                allow_private_addresses: true,
+                ..Default::default()
+            };
             let crawler = Crawler::new(
                 config,
                 Arc::new(Detector::new(rules)),

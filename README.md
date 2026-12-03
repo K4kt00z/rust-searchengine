@@ -72,7 +72,7 @@ each site the crawler:
 
 If the start page redirects to another origin (`example.com` →
 `www.example.com`), the site is indexed under that origin, provided it passes
-`--allow-domains`/`--deny-domains`, and that origin's own `robots.txt` applies.
+`--allow-domain`/`--deny-domain`, and that origin's own `robots.txt` applies.
 Pages are decoded using the charset from the `Content-Type` header or a
 `<meta>` tag, falling back to UTF-8.
 
@@ -96,7 +96,16 @@ Useful flags:
     --no-follow            only crawl the seeds themselves
     --allow-domain <D>     stay inside these domains (repeatable)
     --deny-domain <D>      never crawl these domains (repeatable)
+    --allow-private        allow loopback/private/link-local addresses (e.g. an intranet)
 ```
+
+The crawler only connects to public addresses unless you pass
+`--allow-private`: a page cannot send it to `localhost`, your LAN or a cloud
+metadata endpoint, either by linking to an IP address or through a name that
+resolves to one. Domain filters and these address checks apply to every
+redirect hop. (Behind an HTTP proxy the proxy resolves names, so only IP
+addresses in URLs are checked locally.) `techscan detect` fetches the one URL
+you give it, so local addresses work there.
 
 ### Detection
 
